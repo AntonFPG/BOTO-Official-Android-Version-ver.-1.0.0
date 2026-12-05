@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
@@ -6,18 +7,85 @@
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
 
+:root {
+  --boto-bg: #fafafa;
+  --boto-surface: #ffffff;
+  --boto-surface-variant: #f4f4f5;
+  --boto-ink: #09090b;
+  --boto-ink-muted: #52525b;
+  --boto-outline: #e4e4e7;
+  --boto-outline-strong: #d4d4d8;
+  --boto-primary: #18181b;
+  --boto-on-primary: #fafafa;
+  --boto-emerald: #059669;
+  --boto-amber: #d97706;
+  --boto-crimson: #dc2626;
+}
+
+html.dark {
+  color-scheme: dark;
+  --boto-bg: #09090b;
+  --boto-surface: #111114;
+  --boto-surface-variant: #18181b;
+  --boto-ink: #fafafa;
+  --boto-ink-muted: #a1a1aa;
+  --boto-outline: #27272a;
+  --boto-outline-strong: #3f3f46;
+  --boto-primary: #fafafa;
+  --boto-on-primary: #09090b;
+  --boto-emerald: #34d399;
+  --boto-amber: #fbbf24;
+  --boto-crimson: #f87171;
+}
+
 body {
   font-family: var(--font-sans);
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--boto-bg);
+  color: var(--boto-ink);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 h1, h2, h3, .font-display {
   font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.boto-btn-primary {
+  background-color: var(--boto-primary);
+  color: var(--boto-on-primary);
+  transition: background-color 150ms ease, opacity 150ms ease, transform 120ms ease;
+}
+
+.boto-btn-primary:hover:not(:disabled) {
+  background-color: #27272a;
+}
+
+html.dark .boto-btn-primary:hover:not(:disabled) {
+  background-color: #e4e4e7;
+}
+
+.boto-pill-active {
+  background-color: var(--boto-primary);
+  color: var(--boto-on-primary);
+}
+
+/* Harmonize form inputs in Neutral Obsidian dark mode */
+html.dark input:not([type="range"]),
+html.dark select,
+html.dark textarea {
+  background-color: var(--boto-surface-variant);
+  border-color: var(--boto-outline-strong);
+  color: var(--boto-ink);
+}
+
+html.dark input:not([type="range"])::placeholder,
+html.dark textarea::placeholder {
+  color: #71717a;
 }
 
 @media print {
@@ -27,7 +95,9 @@ h1, h2, h3, .font-display {
   .print-only {
     display: block !important;
   }
-  body {
+  body,
+  html.dark body {
     background: #ffffff !important;
+    color: #09090b !important;
   }
 }

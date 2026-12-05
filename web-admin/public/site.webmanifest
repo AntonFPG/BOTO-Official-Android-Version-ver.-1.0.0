@@ -4,8 +4,8 @@
   "description": "BOTO Election Governance Console",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F8FAFC",
-  "theme_color": "#1E3A8A",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
   "icons": [
     {
       "src": "/favicon-32x32.png",

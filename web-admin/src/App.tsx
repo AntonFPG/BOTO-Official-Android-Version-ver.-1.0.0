@@ -16,11 +16,12 @@ import {
   BarChart3,
   Plus,
   LogOut,
-  ShieldCheck,
   RefreshCw,
   AlertCircle,
   History,
   Trash2,
+  Sun,
+  Moon,
 } from "lucide-react";
 import {
   auth,
@@ -60,7 +61,21 @@ import type {
 
 type TabId = "overview" | "ballot" | "keys" | "locks" | "results";
 
+function getInitialDarkMode(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const saved = window.localStorage.getItem("boto-theme");
+    if (saved === "dark") return true;
+    if (saved === "light") return false;
+  } catch {
+    // Ignore storage errors in restricted contexts
+  }
+  return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true;
+}
+
 export function App() {
+  const [isDark, setIsDark] = useState<boolean>(getInitialDarkMode);
+
   const [user, setUser] = useState<User | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -85,6 +100,15 @@ export function App() {
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", isDark);
+    try {
+      window.localStorage.setItem("boto-theme", isDark ? "dark" : "light");
+    } catch {
+      // Ignore storage errors
+    }
+  }, [isDark]);
 
   useEffect(() => {
     if (!auth) {
@@ -203,7 +227,7 @@ export function App() {
               election_id: selectedElectionId,
               name: String(x.name ?? ""),
               short_code: String(x.shortCode ?? ""),
-              color_hex: String(x.colorHex ?? "#1E3A8A"),
+              color_hex: String(x.colorHex ?? "#18181B"),
               tagline: String(x.tagline ?? ""),
               sort_order: Number(x.sortOrder ?? 0),
             };
@@ -377,24 +401,54 @@ export function App() {
     await signOut(auth);
   };
 
+  const toggleTheme = () => setIsDark((prev) => !prev);
+
   if (!isFirebaseConfigured) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-        <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-[#1E3A8A]/10 p-3 text-[#1E3A8A]">
-              <ShieldCheck className="h-6 w-6" />
-            </div>
+      <div className="relative flex min-h-screen items-center justify-center bg-[#FAFAFA] p-6 dark:bg-[#09090B]">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={isDark ? "Switch to Chalk light mode" : "Switch to Obsidian dark mode"}
+          className="absolute right-6 top-6 flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#111114] dark:text-zinc-300 dark:hover:bg-zinc-800"
+        >
+          {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </button>
+
+        <div className="w-full max-w-lg rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-[#111114]">
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/icon-192x192.png"
+              alt="BOTO"
+              className="h-11 w-11 rounded-xl border border-zinc-200/80 dark:border-zinc-800"
+            />
             <div>
-              <h1 className="text-xl font-bold text-slate-900">BOTO Election Admin</h1>
-              <p className="text-xs text-slate-500">Firebase Web Environment Setup Required</p>
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400">
+                BOTO VOTING SYSTEM
+              </p>
+              <h1 className="text-xl font-bold text-zinc-950 dark:text-zinc-50">
+                Election Admin Setup
+              </h1>
             </div>
           </div>
-          <p className="mt-4 text-sm leading-relaxed text-slate-600">
-            Configure <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">VITE_FIREBASE_API_KEY</code> and{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">VITE_FIREBASE_PROJECT_ID</code> in{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">web-admin/.env</code> or Cloudflare Pages environment variables (see{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">web-admin/.env.example</code>), then redeploy.
+          <p className="mt-5 text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+            Configure{" "}
+            <code className="rounded-md border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+              VITE_FIREBASE_API_KEY
+            </code>{" "}
+            and{" "}
+            <code className="rounded-md border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+              VITE_FIREBASE_PROJECT_ID
+            </code>{" "}
+            in{" "}
+            <code className="rounded-md border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+              web-admin/.env
+            </code>{" "}
+            or Cloudflare Pages environment variables (see{" "}
+            <code className="rounded-md border border-zinc-200 bg-zinc-100 px-1.5 py-0.5 font-mono text-xs text-zinc-900 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200">
+              web-admin/.env.example
+            </code>
+            ), then redeploy.
           </p>
         </div>
       </div>
@@ -403,39 +457,63 @@ export function App() {
 
   if (!authChecked) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-        Checking administrator session...
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#FAFAFA] text-sm text-zinc-500 dark:bg-[#09090B] dark:text-zinc-400">
+        <img
+          src="/icon-192x192.png"
+          alt="BOTO"
+          className="h-11 w-11 rounded-2xl border border-zinc-200/80 dark:border-zinc-800"
+        />
+        <span className="font-mono text-xs uppercase tracking-[0.12em]">
+          Checking administrator session...
+        </span>
       </div>
     );
   }
 
   if (!user || !isAdmin) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
-        <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-[#1E3A8A] p-2.5 text-white">
-              <ShieldCheck className="h-6 w-6" />
-            </div>
+      <div className="relative flex min-h-screen items-center justify-center bg-[#FAFAFA] p-6 dark:bg-[#09090B]">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          title={isDark ? "Switch to Chalk light mode" : "Switch to Obsidian dark mode"}
+          className="absolute right-6 top-6 flex h-10 w-10 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-[#111114] dark:text-zinc-300 dark:hover:bg-zinc-800"
+        >
+          {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </button>
+
+        <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white p-8 dark:border-zinc-800 dark:bg-[#111114]">
+          <div className="flex items-center gap-3.5">
+            <img
+              src="/icon-192x192.png"
+              alt="BOTO"
+              className="h-12 w-12 rounded-2xl border border-zinc-200/80 dark:border-zinc-800"
+            />
             <div>
-              <h1 className="text-xl font-bold text-slate-900">BOTO Election Console</h1>
-              <p className="text-xs text-slate-500">Authorized Election Commissioners Only</p>
+              <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-zinc-500 dark:text-zinc-400">
+                BOTO VOTING SYSTEM
+              </p>
+              <h1 className="text-xl font-bold text-zinc-950 dark:text-zinc-50">
+                Election Console
+              </h1>
             </div>
           </div>
 
+          <div className="my-6 h-px bg-zinc-200/80 dark:bg-zinc-800" />
+
           {user && !isAdmin && (
-            <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
               <div className="flex items-center gap-2 font-semibold">
                 <AlertCircle className="h-4 w-4" /> Commissioner Access Required
               </div>
-              <p className="mt-1">
+              <p className="mt-1.5 leading-relaxed">
                 Signed in as <strong>{user.email}</strong>, which is not yet registered in{" "}
                 <code className="font-mono">/admins</code>. Sign in with{" "}
                 <code className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</code>.
               </p>
               <button
                 onClick={handleSignOut}
-                className="mt-3 rounded-lg bg-amber-900 px-3 py-1.5 font-semibold text-white"
+                className="mt-3.5 rounded-xl bg-amber-900 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-amber-800 dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
               >
                 Sign Out
               </button>
@@ -443,23 +521,26 @@ export function App() {
           )}
 
           {!user && (
-            <div className="mt-6 space-y-4">
+            <div className="space-y-5">
               {authError && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300">
                   {authError}
                 </div>
               )}
-              <p className="text-sm text-slate-600">
-                Sign in with your authorized Google account to manage elections, candidate rosters, and voter QR passes.
+              <p className="text-sm leading-relaxed text-zinc-600 dark:text-zinc-400">
+                Sign in with your authorized Google account to manage elections, candidate rosters, voter QR passes, and audited tallies.
               </p>
               <button
                 type="button"
                 onClick={handleGoogleSignIn}
                 disabled={signingIn}
-                className="w-full rounded-xl bg-[#1E3A8A] py-3 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
+                className="boto-btn-primary w-full rounded-xl py-3 text-sm font-semibold disabled:opacity-50"
               >
                 {signingIn ? "Opening Google Sign-In..." : "Sign in with Google"}
               </button>
+              <p className="text-center font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
+                Authorized Election Commissioners Only
+              </p>
             </div>
           )}
         </div>
@@ -472,130 +553,164 @@ export function App() {
   const historyCount = elections.filter(isHistoricalElection).length;
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1E3A8A] text-white">
-              <ShieldCheck className="h-5 w-5" />
+    <div className="min-h-screen bg-[#FAFAFA] text-zinc-950 dark:bg-[#09090B] dark:text-zinc-50">
+      {/* Floating Pill Header — unified with Android BOTO minimalist chrome */}
+      <header className="no-print sticky top-3 z-30 mx-auto max-w-6xl px-4 sm:px-6">
+        <div className="rounded-2xl border border-zinc-200/90 bg-white/92 shadow-xs backdrop-blur-md dark:border-zinc-800 dark:bg-[#111114]/92">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+            <div className="flex items-center gap-3">
+              <img
+                src="/icon-192x192.png"
+                alt="BOTO"
+                className="h-9 w-9 rounded-xl border border-zinc-200/80 dark:border-zinc-800"
+              />
+              <div>
+                <div className="flex items-center gap-2">
+                  <h1 className="text-sm font-bold tracking-tight text-zinc-950 sm:text-base dark:text-zinc-50">
+                    BOTO Admin
+                  </h1>
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                    Live
+                  </span>
+                </div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
+                  Firebase Real-Time Governance
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-base font-bold text-slate-900">BOTO Election Admin</h1>
-              <p className="text-[11px] text-slate-500">Firebase Real-Time Governance</p>
-            </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {(comboboxElections.length > 0 || currentElection?.deleted_at) && (
-              <select
-                value={selectedElectionId}
-                onChange={(e) => setSelectedElectionId(e.target.value)}
-                aria-label="Select election"
-                className="max-w-xs rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:border-blue-800 focus:outline-none"
-              >
-                {currentElection?.deleted_at && (
-                  <option value={currentElection.id}>
-                    {currentElection.title} (Deleted — View Only)
-                  </option>
-                )}
-                {comboboxElections.map((el) => (
-                  <option key={el.id} value={el.id}>
-                    {el.title} ({el.status})
-                  </option>
-                ))}
-              </select>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowHistoryModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-            >
-              <History className="h-4 w-4 text-[#1E3A8A]" />
-              <span>History</span>
-              {historyCount > 0 && (
-                <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
-                  {historyCount}
-                </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {(comboboxElections.length > 0 || currentElection?.deleted_at) && (
+                <select
+                  value={selectedElectionId}
+                  onChange={(e) => setSelectedElectionId(e.target.value)}
+                  aria-label="Select election"
+                  className="max-w-[230px] rounded-full border border-zinc-300 bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-800 transition focus:border-zinc-900 focus:outline-none sm:text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300"
+                >
+                  {currentElection?.deleted_at && (
+                    <option value={currentElection.id}>
+                      {currentElection.title} (Deleted — View Only)
+                    </option>
+                  )}
+                  {comboboxElections.map((el) => (
+                    <option key={el.id} value={el.id}>
+                      {el.title} ({el.status})
+                    </option>
+                  ))}
+                </select>
               )}
-            </button>
 
-            <button
-              onClick={() => setShowCreateModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A8A] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#15296B]"
-            >
-              <Plus className="h-4 w-4" /> New Election
-            </button>
-
-            <button
-              onClick={handleRefreshAll}
-              disabled={loadingData}
-              title="Refresh data"
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
-            >
-              <RefreshCw className={`h-4 w-4 ${loadingData ? "animate-spin" : ""}`} />
-            </button>
-
-            <button
-              onClick={handleSignOut}
-              title="Sign Out"
-              className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6">
-          {(
-            [
-              ["overview", "Overview", LayoutDashboard],
-              ["ballot", "Ballot Setup", ListChecks],
-              ["keys", "Voter Keys & QR", KeyRound],
-              ["locks", "Device Locks", Lock],
-              ["results", "Results & Audit", BarChart3],
-            ] as const
-          ).map(([id, label, Icon]) => {
-            const active = activeTab === id;
-            const isClosedOrEnded =
-              Boolean(currentElection?.deleted_at) ||
-              currentElection?.status === "closed" ||
-              currentElection?.status === "archived" ||
-              (currentElection?.ends_at
-                ? new Date(currentElection.ends_at).getTime() <= Date.now()
-                : false);
-            const isLockedTab = (id === "ballot" || id === "keys") && isClosedOrEnded;
-            return (
               <button
-                key={id}
-                onClick={() => setActiveTab(id)}
-                className={`inline-flex items-center gap-2 border-b-2 px-4 py-3 text-sm font-semibold whitespace-nowrap transition ${
-                  active
-                    ? "border-[#1E3A8A] text-[#1E3A8A]"
-                    : "border-transparent text-slate-500 hover:text-slate-900"
-                }`}
+                type="button"
+                onClick={() => setShowHistoryModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 sm:text-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
-                <Icon className="h-4 w-4" />
-                {label}
-                {isLockedTab && (
-                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                    <Lock className="h-2.5 w-2.5" /> Locked
+                <History className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
+                <span>History</span>
+                {historyCount > 0 && (
+                  <span className="rounded-full bg-zinc-200/80 px-1.5 py-0.5 font-mono text-[10px] font-bold text-zinc-700 tabular-nums dark:bg-zinc-800 dark:text-zinc-300">
+                    {historyCount}
                   </span>
                 )}
               </button>
-            );
-          })}
+
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="boto-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold sm:text-sm"
+              >
+                <Plus className="h-4 w-4" /> New Election
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                title={isDark ? "Switch to Chalk light mode" : "Switch to Obsidian dark mode"}
+                aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+
+              <button
+                onClick={handleRefreshAll}
+                disabled={loadingData}
+                title="Refresh data"
+                aria-label="Refresh data"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                <RefreshCw className={`h-4 w-4 ${loadingData ? "animate-spin" : ""}`} />
+              </button>
+
+              <button
+                onClick={handleSignOut}
+                title="Sign Out"
+                aria-label="Sign Out"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Segmented Pill Navigation Row */}
+          <div className="flex items-center gap-1 overflow-x-auto border-t border-zinc-200/80 px-3 py-2 dark:border-zinc-800/80">
+            {(
+              [
+                ["overview", "Overview", LayoutDashboard],
+                ["ballot", "Ballot Setup", ListChecks],
+                ["keys", "Voter Keys & QR", KeyRound],
+                ["locks", "Device Locks", Lock],
+                ["results", "Results & Audit", BarChart3],
+              ] as const
+            ).map(([id, label, Icon]) => {
+              const active = activeTab === id;
+              const isClosedOrEnded =
+                Boolean(currentElection?.deleted_at) ||
+                currentElection?.status === "closed" ||
+                currentElection?.status === "archived" ||
+                (currentElection?.ends_at
+                  ? new Date(currentElection.ends_at).getTime() <= Date.now()
+                  : false);
+              const isLockedTab = (id === "ballot" || id === "keys") && isClosedOrEnded;
+              return (
+                <button
+                  key={id}
+                  onClick={() => setActiveTab(id)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition sm:text-sm ${
+                    active
+                      ? "boto-pill-active"
+                      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100"
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                  {isLockedTab && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
+                        active
+                          ? "bg-amber-400/20 text-amber-300 dark:bg-amber-600/20 dark:text-amber-800"
+                          : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                      }`}
+                    >
+                      <Lock className="h-2.5 w-2.5" /> Locked
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6">
         {currentElection?.deleted_at && (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200">
             <div className="flex items-center gap-2.5">
-              <Trash2 className="h-4 w-4 shrink-0 text-red-600" />
+              <Trash2 className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
               <div>
                 <span className="font-bold">Deleted Election (Read-Only Archive)</span>
-                <span className="ml-2 text-xs text-red-700">
+                <span className="ml-2 text-xs text-red-700 dark:text-red-300">
                   Deleted on {new Date(currentElection.deleted_at).toLocaleString()}
                   {currentElection.delete_reason ? ` · Reason: ${currentElection.delete_reason}` : ""}
                 </span>
@@ -605,7 +720,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setSelectedElectionId(comboboxElections[0].id)}
-                className="rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+                className="rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-500/30 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950/60"
               >
                 Return to Active Elections
               </button>
@@ -645,7 +760,13 @@ export function App() {
 
         {activeTab === "locks" && (
           <DeviceLocksTab
-            elections={comboboxElections.some((e) => e.id === selectedElectionId) ? comboboxElections : currentElection ? [currentElection, ...comboboxElections] : comboboxElections}
+            elections={
+              comboboxElections.some((e) => e.id === selectedElectionId)
+                ? comboboxElections
+                : currentElection
+                ? [currentElection, ...comboboxElections]
+                : comboboxElections
+            }
             election={currentElection}
             onSelectElection={setSelectedElectionId}
             voterKeys={voterKeys}

@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/boto_launcher_icon_1796435996883"
+        android:drawable="@drawable/boto_obsidian_icon"
         android:gravity="center" />
 </layer-list>
