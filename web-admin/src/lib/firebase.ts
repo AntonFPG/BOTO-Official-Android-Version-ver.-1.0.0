@@ -109,16 +109,29 @@ export async function resetDeviceBindingSpark(payload: {
     throw new Error("Device lock can only be removed for voters whose key status is 'voted'.");
   }
 
-  const locksSnap = await getDocs(
-    query(
-      collection(db, "device_locks"),
-      where("electionId", "==", electionId),
-      where("uid", "==", voterUid),
+  const [locksSnap, holdsSnap] = await Promise.all([
+    getDocs(
+      query(
+        collection(db, "device_locks"),
+        where("electionId", "==", electionId),
+        where("uid", "==", voterUid),
+      ),
     ),
-  );
+    getDocs(
+      query(
+        collection(db, "device_holds"),
+        where("electionId", "==", electionId),
+        where("uid", "==", voterUid),
+      ),
+    ),
+  ]);
   const lockRefsMap = new Map<string, DocumentReference>();
   for (const lockDoc of locksSnap.docs) {
     lockRefsMap.set(lockDoc.id, lockDoc.ref);
+  }
+  const holdRefsMap = new Map<string, DocumentReference>();
+  for (const holdDoc of holdsSnap.docs) {
+    holdRefsMap.set(holdDoc.id, holdDoc.ref);
   }
 
   const candidateHashes = new Set<string>();
@@ -136,13 +149,21 @@ export async function resetDeviceBindingSpark(payload: {
         lockRefsMap.set(lockId, extraLockRef);
       }
     }
+    if (!holdRefsMap.has(h)) {
+      const extraHoldRef = doc(db, "device_holds", h);
+      const extraHoldSnap = await getDoc(extraHoldRef);
+      if (extraHoldSnap.exists() && extraHoldSnap.data().electionId === electionId) {
+        holdRefsMap.set(h, extraHoldRef);
+      }
+    }
   }
 
   const alreadyReset =
     claimData.resetPending === true &&
     !claimData.deviceHash &&
     !keyData.deviceHash &&
-    lockRefsMap.size === 0;
+    lockRefsMap.size === 0 &&
+    holdRefsMap.size === 0;
 
   if (alreadyReset) {
     return {
@@ -168,6 +189,9 @@ export async function resetDeviceBindingSpark(payload: {
   for (const lockRef of lockRefsMap.values()) {
     batch.delete(lockRef);
   }
+  for (const holdRef of holdRefsMap.values()) {
+    batch.delete(holdRef);
+  }
   batch.update(keyRef, {
     deviceHash: null,
     resetPending: true,
@@ -192,6 +216,8 @@ export async function resetDeviceBindingSpark(payload: {
       voterUid,
       electionId,
       oldDeviceHashPrefix,
+      locksCleared: lockRefsMap.size,
+      holdsCleared: holdRefsMap.size,
       reason,
     },
     createdAt: serverTimestamp(),
@@ -233,6 +259,7 @@ export interface SoftDeleteElectionResponse {
     voterKeys: number;
     ballots: number;
     locksCleared: number;
+    holdsCleared: number;
   };
 }
 
@@ -268,7 +295,7 @@ export async function softDeleteElectionSpark(payload: {
       alreadyDeleted: true,
       electionId,
       deletedAt: toIso(electionData.deletedAt),
-      counts: { voterKeys: 0, ballots: 0, locksCleared: 0 },
+      counts: { voterKeys: 0, ballots: 0, locksCleared: 0, holdsCleared: 0 },
     };
   }
 
@@ -276,7 +303,7 @@ export async function softDeleteElectionSpark(payload: {
     throw new Error("Close polls first before deleting an active election.");
   }
 
-  const [teamsSnap, positionsSnap, candidatesSnap, keysSnap, ballotsSnap, locksSnap] =
+  const [teamsSnap, positionsSnap, candidatesSnap, keysSnap, ballotsSnap, locksSnap, holdsSnap] =
     await Promise.all([
       getDocs(collection(db, "elections", electionId, "teams")),
       getDocs(collection(db, "elections", electionId, "positions")),
@@ -284,9 +311,10 @@ export async function softDeleteElectionSpark(payload: {
       getDocs(query(collection(db, "voter_keys"), where("electionId", "==", electionId))),
       getDocs(query(collection(db, "ballot_submissions"), where("electionId", "==", electionId))),
       getDocs(query(collection(db, "device_locks"), where("electionId", "==", electionId))),
+      getDocs(query(collection(db, "device_holds"), where("electionId", "==", electionId))),
     ]);
 
-  // Archive subcollections & clear any remaining locks in safe batches (max 450 ops per batch)
+  // Archive subcollections & clear any remaining locks/holds in safe batches (max 450 ops per batch)
   const secondaryOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
   for (const d of teamsSnap.docs) {
     secondaryOps.push((b) =>
@@ -304,6 +332,9 @@ export async function softDeleteElectionSpark(payload: {
     );
   }
   for (const d of locksSnap.docs) {
+    secondaryOps.push((b) => b.delete(d.ref));
+  }
+  for (const d of holdsSnap.docs) {
     secondaryOps.push((b) => b.delete(d.ref));
   }
 
@@ -338,6 +369,7 @@ export async function softDeleteElectionSpark(payload: {
       voterKeysCount: keysSnap.size,
       ballotsCount: ballotsSnap.size,
       locksCleared: locksSnap.size,
+      holdsCleared: holdsSnap.size,
       reason,
       adminUid,
     },
@@ -354,6 +386,7 @@ export async function softDeleteElectionSpark(payload: {
       voterKeys: keysSnap.size,
       ballots: ballotsSnap.size,
       locksCleared: locksSnap.size,
+      holdsCleared: holdsSnap.size,
     },
   };
 }
@@ -371,8 +404,9 @@ export async function clearAllDeviceLocksSpark(payload: {
   if (!electionId) throw new Error("Election ID is required.");
   if (reason.length < 10) throw new Error("Audit reason must be at least 10 characters.");
 
-  const [locksSnap, keysSnap, claimsSnap] = await Promise.all([
+  const [locksSnap, holdsSnap, keysSnap, claimsSnap] = await Promise.all([
     getDocs(query(collection(db, "device_locks"), where("electionId", "==", electionId))),
+    getDocs(query(collection(db, "device_holds"), where("electionId", "==", electionId))),
     getDocs(
       query(
         collection(db, "voter_keys"),
@@ -387,6 +421,9 @@ export async function clearAllDeviceLocksSpark(payload: {
   const batch = writeBatch(db);
   for (const lockDoc of locksSnap.docs) {
     batch.delete(lockDoc.ref);
+  }
+  for (const holdDoc of holdsSnap.docs) {
+    batch.delete(holdDoc.ref);
   }
 
   let votersReset = 0;
@@ -431,6 +468,7 @@ export async function clearAllDeviceLocksSpark(payload: {
       electionId,
       adminUid,
       locksCleared: locksSnap.size,
+      holdsCleared: holdsSnap.size,
       votersReset,
       reason,
     },
@@ -438,7 +476,7 @@ export async function clearAllDeviceLocksSpark(payload: {
   });
 
   await batch.commit();
-  return { count: Math.max(locksSnap.size, votersReset) };
+  return { count: Math.max(locksSnap.size, holdsSnap.size, votersReset) };
 }
 
 export function toIso(val: unknown): string {

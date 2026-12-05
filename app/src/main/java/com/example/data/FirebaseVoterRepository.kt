@@ -10,6 +10,8 @@ import com.example.model.BotoWeights
 import com.example.model.CandidateDoc
 import com.example.model.CandidateInfo
 import com.example.model.CastBallotResponse
+import com.example.model.DeviceHoldDoc
+import com.example.model.DeviceHoldStatus
 import com.example.model.ElectionDoc
 import com.example.model.ElectionInfo
 import com.example.model.OfficialResultsResponse
@@ -30,10 +32,15 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
@@ -44,7 +51,8 @@ class FirebaseVoterRepository(
     private val localLockUidReader: (String) -> String? = { null },
     private val localLockWriter: (String, String) -> Unit = { _, _ -> },
     private val auth: FirebaseAuth = Firebase.auth,
-    private val rebindDeviceCaller: (suspend (String, String) -> Result<Unit>)? = null
+    private val rebindDeviceCaller: (suspend (String, String) -> Result<Unit>)? = null,
+    private val serverTimeProvider: suspend () -> Long? = ::fetchAuthoritativeServerTimeMs
 ) {
     constructor(
         context: Context,
@@ -58,7 +66,8 @@ class FirebaseVoterRepository(
         localLockUidReader = { electionId -> deviceIdentityProvider.getLockedVoterUid(electionId) },
         localLockWriter = { electionId, uid -> deviceIdentityProvider.recordLockedVoterUid(electionId, uid) },
         auth = Firebase.auth,
-        rebindDeviceCaller = null
+        rebindDeviceCaller = null,
+        serverTimeProvider = ::fetchAuthoritativeServerTimeMs
     )
 
     private val random = SecureRandom()
@@ -68,9 +77,81 @@ class FirebaseVoterRepository(
             ?: throw IllegalStateException("Please sign in with Google before accessing election data.")
     }
 
+    suspend fun checkDeviceHold(currentUserId: String): Result<DeviceHoldStatus> {
+        val myDeviceHash = deviceHashProvider()
+        val holdPath = "device_holds/$myDeviceHash"
+        return try {
+            val uid = auth.currentUser?.uid
+            if (uid.isNullOrBlank() || uid != currentUserId) {
+                return Result.failure(IllegalStateException("Please sign in with Google to verify device status."))
+            }
+            val holdSnap = db.collection("device_holds")
+                .document(myDeviceHash)
+                .get(Source.SERVER)
+                .await()
+            if (!holdSnap.exists()) {
+                return Result.success(DeviceHoldStatus.Clear)
+            }
+            val holdDoc = holdSnap.toObject(
+                DeviceHoldDoc::class.java,
+                DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+            ) ?: return Result.failure(IllegalStateException("Unable to read device hold record."))
+
+            if (!holdDoc.active) {
+                return Result.success(DeviceHoldStatus.Clear)
+            }
+
+            // Never trust the device clock when deciding whether a hold has expired.
+            val serverNowMs = serverTimeProvider()
+                ?: return Result.failure(
+                    IllegalStateException("Unable to verify server time offline. Connect to the internet and try again.")
+                )
+            val holdUntilMs = holdDoc.holdUntil?.toDate()?.time
+            if (holdUntilMs != null && serverNowMs > holdUntilMs) {
+                if (holdDoc.uid == currentUserId) {
+                    runCatching {
+                        db.collection("device_holds").document(myDeviceHash).update(
+                            mapOf(
+                                "active" to false,
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                    }
+                }
+                return Result.success(DeviceHoldStatus.Clear)
+            }
+
+            if (holdDoc.uid == currentUserId) {
+                Result.success(
+                    DeviceHoldStatus.OwnedActive(
+                        electionId = holdDoc.electionId,
+                        holdUntil = holdDoc.holdUntil
+                    )
+                )
+            } else {
+                Result.success(
+                    DeviceHoldStatus.BlockedByOther(
+                        electionId = holdDoc.electionId,
+                        message = MSG_DEVICE_HOLD_OTHER_VOTER
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, holdPath)
+            val friendly = when ((e as? FirebaseFirestoreException)?.code) {
+                FirebaseFirestoreException.Code.UNAVAILABLE ->
+                    "Unable to verify device hold status offline. Connect to the internet and try again."
+                else -> e.localizedMessage ?: "Unable to verify device status. Please retry."
+            }
+            Result.failure(IllegalStateException(friendly, e))
+        }
+    }
+
     suspend fun findClaimedSession(currentUserId: String): Result<BoothContextResponse?> {
-        var currentPath = "voter_keys"
-        var currentOp = OperationType.LIST
+        var currentPath = "device_holds"
+        var currentOp = OperationType.GET
         return try {
             val uid = auth.currentUser?.uid
             if (uid.isNullOrBlank() || uid != currentUserId) {
@@ -78,125 +159,92 @@ class FirebaseVoterRepository(
             }
             val myDeviceHash = deviceHashProvider()
 
-            val query = db.collection("voter_keys")
-                .whereEqualTo("scannedByUid", currentUserId)
-                .limit(1)
-                .get(Source.SERVER)
-                .await()
-            val doc = query.documents.firstOrNull()
-            val keyDoc = doc?.toObject(VoterKeyDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-                ?.takeIf { it.status != "revoked" }
-
-            if (keyDoc != null && keyDoc.status == "voted") {
-                currentPath = "device_locks/${keyDoc.electionId}_$myDeviceHash"
-                currentOp = OperationType.GET
-                val currentDeviceLockSnap = db.collection("device_locks")
-                    .document("${keyDoc.electionId}_$myDeviceHash")
-                    .get(Source.SERVER)
-                    .await()
-                if (currentDeviceLockSnap.exists()) {
-                    val lockedUid = currentDeviceLockSnap.getString("uid")
-                    if (!lockedUid.isNullOrBlank() && lockedUid != currentUserId) {
-                        localLockWriter(keyDoc.electionId, lockedUid)
-                        return Result.success(
-                            BoothContextResponse(
-                                ok = false,
-                                code = CODE_DEVICE_LOCKED_OTHER_VOTER,
-                                message = MSG_DEVICE_LOCKED_OTHER_VOTER
-                            )
-                        )
-                    }
-                } else {
-                    localLockWriter(keyDoc.electionId, "")
-                }
-
-                currentPath = "vote_claims/${keyDoc.electionId}_$currentUserId"
-                currentOp = OperationType.GET
-                val claimSnap = db.collection("vote_claims")
-                    .document("${keyDoc.electionId}_$currentUserId")
-                    .get(Source.SERVER)
-                    .await()
-                val isResetPending = keyDoc.resetPending || (claimSnap.getBoolean("resetPending") == true)
-
-                if (isResetPending) {
-                    val rebindResult = invokeBindDeviceAfterReset(keyDoc.electionId, keyDoc.keyHash, myDeviceHash)
-                    if (rebindResult.isFailure) {
-                        val err = rebindResult.exceptionOrNull()
-                        if (err is DeviceLockConflictException) {
-                            return Result.success(
-                                BoothContextResponse(
-                                    ok = false,
-                                    code = CODE_DEVICE_LOCKED_OTHER_VOTER,
-                                    message = err.message ?: MSG_DEVICE_LOCKED_OTHER_VOTER
-                                )
-                            )
-                        }
-                        return Result.failure(
-                            err ?: IllegalStateException("Unable to bind replacement device.")
-                        )
-                    }
-                    localLockWriter(keyDoc.electionId, currentUserId)
-                    return loadBoothContext(
-                        keyDoc = keyDoc.copy(deviceHash = myDeviceHash, resetPending = false)
+            // 1. Authoritative server-side device hold check before opening any scanner or session
+            val holdResult = checkDeviceHold(currentUserId)
+            val holdStatus = holdResult.getOrElse { err ->
+                return Result.failure(err)
+            }
+            if (holdStatus is DeviceHoldStatus.BlockedByOther) {
+                Log.w("VoterAuth", "Device held by another voter for election=${holdStatus.electionId}")
+                return Result.success(
+                    BoothContextResponse(
+                        ok = false,
+                        code = CODE_DEVICE_HOLD_OTHER_VOTER,
+                        message = holdStatus.message
                     )
-                }
-
-                val boundDeviceHash = keyDoc.deviceHash?.takeIf { it.isNotBlank() }
-                    ?: claimSnap.getString("deviceHash")
-
-                if (boundDeviceHash != myDeviceHash) {
-                    Log.w("VoterAuth", "Session blocked: voted on another device for uid=$currentUserId")
-                    return Result.success(
-                        BoothContextResponse(
-                            ok = false,
-                            code = CODE_VOTED_OTHER_DEVICE,
-                            message = MSG_VOTED_OTHER_DEVICE
-                        )
-                    )
-                }
-                localLockWriter(keyDoc.electionId, currentUserId)
-                val ctx = loadBoothContext(keyDoc = keyDoc)
-                return ctx
+                )
             }
 
-            // Check whether this physical device is already locked to another voter in any active election
-            currentPath = "elections"
+            // 2. Load this voter's claimed keys and vote claims from server
+            currentPath = "voter_keys"
             currentOp = OperationType.LIST
-            val activeElections = db.collection("elections")
-                .whereEqualTo("status", "active")
+            val keysSnap = db.collection("voter_keys")
+                .whereEqualTo("scannedByUid", currentUserId)
                 .get(Source.SERVER)
                 .await()
-
-            for (electionSnap in activeElections.documents) {
-                val electionId = electionSnap.id
-                currentPath = "device_locks/${electionId}_$myDeviceHash"
-                currentOp = OperationType.GET
-                val lockSnap = db.collection("device_locks")
-                    .document("${electionId}_$myDeviceHash")
-                    .get(Source.SERVER)
-                    .await()
-                if (lockSnap.exists()) {
-                    val lockedUid = lockSnap.getString("uid")
-                    if (!lockedUid.isNullOrBlank() && lockedUid != currentUserId) {
-                        localLockWriter(electionId, lockedUid)
-                        Log.w("VoterAuth", "Device locked to another voter in election=$electionId")
-                        return Result.success(
-                            BoothContextResponse(
-                                ok = false,
-                                code = CODE_DEVICE_LOCKED_OTHER_VOTER,
-                                message = MSG_DEVICE_LOCKED_OTHER_VOTER
-                            )
-                        )
-                    }
-                } else {
-                    localLockWriter(electionId, "")
-                }
+            val validKeys = keysSnap.documents.mapNotNull { snap ->
+                snap.toObject(VoterKeyDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    ?.takeIf { it.status != "revoked" }
             }
-
-            if (keyDoc == null) {
+            if (validKeys.isEmpty()) {
                 return Result.success(null)
             }
-            loadBoothContext(keyDoc = keyDoc)
+
+            currentPath = "vote_claims"
+            currentOp = OperationType.LIST
+            val claimsSnap = db.collection("vote_claims")
+                .whereEqualTo("uid", currentUserId)
+                .get(Source.SERVER)
+                .await()
+            val claimsByElection = claimsSnap.documents.associateBy { it.getString("electionId").orEmpty() }
+
+            // If this voter owns an active hold on this device, resume that election's results first
+            if (holdStatus is DeviceHoldStatus.OwnedActive) {
+                val heldKey = validKeys.firstOrNull { it.electionId == holdStatus.electionId }
+                if (heldKey != null) {
+                    val heldClaim = claimsByElection[heldKey.electionId]
+                    if (heldClaim?.getTimestamp("resultsEndedAt") == null) {
+                        val resumeCtx = resolveVotedSession(heldKey, heldClaim, currentUserId, myDeviceHash)
+                        if (resumeCtx != null) return resumeCtx
+                    }
+                }
+            }
+
+            // Resume any active in-progress ballot (status == "scanned")
+            val scannedKey = validKeys.firstOrNull { it.status == "scanned" }
+            if (scannedKey != null) {
+                return loadBoothContext(keyDoc = scannedKey)
+            }
+
+            // Otherwise check voted keys whose results view has not ended and has not expired by server time
+            val serverNowMs = serverTimeProvider()
+            for (votedKey in validKeys.filter { it.status == "voted" }) {
+                val claimSnap = claimsByElection[votedKey.electionId]
+                if (claimSnap?.getTimestamp("resultsEndedAt") != null) {
+                    continue
+                }
+                val isResetPending = votedKey.resetPending || (claimSnap?.getBoolean("resetPending") == true)
+                if (!isResetPending && serverNowMs != null) {
+                    val electionSnap = runCatching {
+                        db.collection("elections").document(votedKey.electionId).get(Source.SERVER).await()
+                    }.getOrNull()
+                    val elec = electionSnap?.toObject(
+                        ElectionDoc::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                    if (elec != null) {
+                        val windowMinutes = elec.resultsWindowMinutes.takeIf { it in 10L..525600L } ?: 1440L
+                        val endsAtMs = elec.endsAt?.toDate()?.time
+                        if (endsAtMs != null && serverNowMs > endsAtMs + windowMinutes * 60_000L) {
+                            continue
+                        }
+                    }
+                }
+                val resumeCtx = resolveVotedSession(votedKey, claimSnap, currentUserId, myDeviceHash)
+                if (resumeCtx != null) return resumeCtx
+            }
+
+            Result.success(null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -208,6 +256,73 @@ class FirebaseVoterRepository(
             }
             Result.failure(IllegalStateException(friendly, e))
         }
+    }
+
+    private suspend fun resolveVotedSession(
+        keyDoc: VoterKeyDoc,
+        claimSnap: DocumentSnapshot?,
+        currentUserId: String,
+        myDeviceHash: String
+    ): Result<BoothContextResponse?>? {
+        val currentDeviceLockSnap = db.collection("device_locks")
+            .document("${keyDoc.electionId}_$myDeviceHash")
+            .get(Source.SERVER)
+            .await()
+        if (currentDeviceLockSnap.exists()) {
+            val lockedUid = currentDeviceLockSnap.getString("uid")
+            if (!lockedUid.isNullOrBlank() && lockedUid != currentUserId) {
+                localLockWriter(keyDoc.electionId, lockedUid)
+                return Result.success(
+                    BoothContextResponse(
+                        ok = false,
+                        code = CODE_DEVICE_LOCKED_OTHER_VOTER,
+                        message = MSG_DEVICE_LOCKED_OTHER_VOTER
+                    )
+                )
+            }
+        } else {
+            localLockWriter(keyDoc.electionId, "")
+        }
+
+        val isResetPending = keyDoc.resetPending || (claimSnap?.getBoolean("resetPending") == true)
+        if (isResetPending) {
+            val rebindResult = invokeBindDeviceAfterReset(keyDoc.electionId, keyDoc.keyHash, myDeviceHash)
+            if (rebindResult.isFailure) {
+                val err = rebindResult.exceptionOrNull()
+                if (err is DeviceLockConflictException) {
+                    return Result.success(
+                        BoothContextResponse(
+                            ok = false,
+                            code = CODE_DEVICE_LOCKED_OTHER_VOTER,
+                            message = err.message ?: MSG_DEVICE_LOCKED_OTHER_VOTER
+                        )
+                    )
+                }
+                return Result.failure(
+                    err ?: IllegalStateException("Unable to bind replacement device.")
+                )
+            }
+            localLockWriter(keyDoc.electionId, currentUserId)
+            return loadBoothContext(
+                keyDoc = keyDoc.copy(deviceHash = myDeviceHash, resetPending = false)
+            )
+        }
+
+        val boundDeviceHash = keyDoc.deviceHash?.takeIf { it.isNotBlank() }
+            ?: claimSnap?.getString("deviceHash")
+
+        if (boundDeviceHash != myDeviceHash) {
+            Log.w("VoterAuth", "Session blocked: voted on another device for uid=$currentUserId")
+            return Result.success(
+                BoothContextResponse(
+                    ok = false,
+                    code = CODE_VOTED_OTHER_DEVICE,
+                    message = MSG_VOTED_OTHER_DEVICE
+                )
+            )
+        }
+        localLockWriter(keyDoc.electionId, currentUserId)
+        return loadBoothContext(keyDoc = keyDoc)
     }
 
     suspend fun verifyAndClaimVoterKey(rawKey: String, source: String): Result<BoothContextResponse> {
@@ -222,13 +337,30 @@ class FirebaseVoterRepository(
             )
         }
         val keyPath = "voter_keys/$keyHash"
-        var currentPath = keyPath
+        var currentPath = "device_holds"
         var currentOp = OperationType.GET
         return try {
             val uid = requireUserId()
             val myDeviceHash = deviceHashProvider()
             Log.d("VoterAuth", "Verifying key hash=${keyHash.take(12)}... source=$source uid=$uid")
 
+            // Check server-side device hold before reading or claiming any voter key
+            val holdResult = checkDeviceHold(uid)
+            val holdStatus = holdResult.getOrElse { err ->
+                return Result.failure(err)
+            }
+            if (holdStatus is DeviceHoldStatus.BlockedByOther) {
+                return Result.success(
+                    BoothContextResponse(
+                        ok = false,
+                        code = CODE_DEVICE_HOLD_OTHER_VOTER,
+                        message = holdStatus.message
+                    )
+                )
+            }
+
+            currentPath = keyPath
+            currentOp = OperationType.GET
             val keySnap = db.collection("voter_keys").document(keyHash).get(Source.SERVER).await()
             if (!keySnap.exists()) {
                 Log.w("VoterAuth", "Key not found in Firestore: $keyPath")
@@ -307,14 +439,25 @@ class FirebaseVoterRepository(
                 localLockWriter(keyDoc.electionId, "")
             }
 
-            // Check whether this Google account already voted on another device in this election
-            currentPath = "vote_claims/${keyDoc.electionId}_$uid"
-            currentOp = OperationType.GET
+            // Check whether this Google account already voted (or ended results) in this election
+            currentPath = "vote_claims"
+            currentOp = OperationType.LIST
             val existingClaim = db.collection("vote_claims")
-                .document("${keyDoc.electionId}_$uid")
+                .whereEqualTo("uid", uid)
                 .get(Source.SERVER)
                 .await()
-            if (existingClaim.exists()) {
+                .documents
+                .firstOrNull { it.getString("electionId") == keyDoc.electionId }
+            if (existingClaim != null) {
+                if (existingClaim.getTimestamp("resultsEndedAt") != null) {
+                    return Result.success(
+                        BoothContextResponse(
+                            ok = false,
+                            code = "RESULTS_ALREADY_ENDED",
+                            message = "You have already voted and ended your results view for this election."
+                        )
+                    )
+                }
                 val isResetPending = keyDoc.resetPending || (existingClaim.getBoolean("resetPending") == true)
                 if (isResetPending) {
                     val rebindResult = invokeBindDeviceAfterReset(keyDoc.electionId, keyHash, myDeviceHash)
@@ -486,14 +629,28 @@ class FirebaseVoterRepository(
             }
 
             // Check whether this Google account already has an immutable vote claim for this election
-            currentPath = "vote_claims/${electionId}_$uid"
-            currentOp = OperationType.GET
-            val claimSnap = db.collection("vote_claims").document("${electionId}_$uid").get(Source.SERVER).await()
-            val hasVoted = claimSnap.exists() || keyDoc.status == "voted"
+            currentPath = "vote_claims"
+            currentOp = OperationType.LIST
+            val claimSnap = db.collection("vote_claims")
+                .whereEqualTo("uid", uid)
+                .get(Source.SERVER)
+                .await()
+                .documents
+                .firstOrNull { it.getString("electionId") == electionId }
+            if (claimSnap?.getTimestamp("resultsEndedAt") != null) {
+                return Result.success(
+                    BoothContextResponse(
+                        ok = false,
+                        code = "RESULTS_ALREADY_ENDED",
+                        message = "You have already voted and ended your results view for this election."
+                    )
+                )
+            }
+            val hasVoted = claimSnap != null || keyDoc.status == "voted"
             var resolvedDeviceHash = keyDoc.deviceHash
             var resolvedResetPending = keyDoc.resetPending
             if (hasVoted) {
-                val isResetPending = keyDoc.resetPending || (claimSnap.getBoolean("resetPending") == true)
+                val isResetPending = keyDoc.resetPending || (claimSnap?.getBoolean("resetPending") == true)
                 if (isResetPending) {
                     val rebindResult = invokeBindDeviceAfterReset(electionId, keyDoc.keyHash, myDeviceHash)
                     if (rebindResult.isFailure) {
@@ -515,7 +672,7 @@ class FirebaseVoterRepository(
                     resolvedResetPending = false
                 } else {
                     val boundDeviceHash = keyDoc.deviceHash?.takeIf { it.isNotBlank() }
-                        ?: claimSnap.getString("deviceHash")
+                        ?: claimSnap?.getString("deviceHash")
                     if (boundDeviceHash != myDeviceHash) {
                         return Result.success(
                             BoothContextResponse(
@@ -604,7 +761,8 @@ class FirebaseVoterRepository(
                 "Loaded booth context election=$electionId status=$effectiveStatus positions=${positions.size}"
             )
 
-            val electionInfo = electionDoc.toElectionInfo()
+            val serverNowTs = serverTimeProvider()?.let { Timestamp(Date(it)) } ?: Timestamp.now()
+            val electionInfo = electionDoc.toElectionInfo(serverNowTs.toDate().time)
             val voterInfo = VoterStatusInfo(
                 keyHash = keyDoc.keyHash,
                 keyPrefix = keyDoc.keyPrefix,
@@ -619,7 +777,7 @@ class FirebaseVoterRepository(
             Result.success(
                 BoothContextResponse(
                     ok = true,
-                    serverNow = Timestamp.now().toIsoString(),
+                    serverNow = serverNowTs.toIsoString(),
                     voter = voterInfo,
                     election = electionInfo,
                     teams = teams,
@@ -733,8 +891,14 @@ class FirebaseVoterRepository(
 
             val voterEmail = auth.currentUser?.email?.takeIf { it.isNotBlank() }?.take(200)
             val voterName = auth.currentUser?.displayName?.takeIf { it.isNotBlank() }?.take(200)
+            val resultsWindowMinutes = freshElection.resultsWindowMinutes
+                .takeIf { it in 10L..525600L } ?: 1440L
+            val holdUntilTs = Timestamp(
+                endsAtTs.seconds + resultsWindowMinutes * 60L,
+                endsAtTs.nanoseconds
+            )
 
-            // Atomic 5-write batch: vote_claims + device_locks + ballot_submissions + voter_keys + audit_logs
+            // Atomic 6-write batch: vote_claims + device_locks + device_holds + ballot_submissions + voter_keys + audit_logs
             db.runBatch { batch ->
                 batch.set(
                     db.collection("vote_claims").document(docId),
@@ -754,6 +918,16 @@ class FirebaseVoterRepository(
                         "keyHash" to keyHash,
                         "deviceHash" to myDeviceHash,
                         "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.set(
+                    db.collection("device_holds").document(myDeviceHash),
+                    mapOf(
+                        "uid" to uid,
+                        "electionId" to election.id,
+                        "holdUntil" to holdUntilTs,
+                        "active" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
                 batch.set(
@@ -819,16 +993,44 @@ class FirebaseVoterRepository(
         }
     }
 
-    suspend fun endResultsEarly(electionId: String): Result<Unit> {
+    suspend fun endResultsEarly(electionId: String, trigger: String = "manual"): Result<Unit> {
         val uid = requireUserId()
+        val myDeviceHash = deviceHashProvider()
         val claimId = "${electionId}_$uid"
         val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(20)}"
         return try {
+            val existingClaim = db.collection("vote_claims")
+                .whereEqualTo("uid", uid)
+                .get(Source.SERVER)
+                .await()
+                .documents
+                .firstOrNull { it.getString("electionId") == electionId }
+            val shouldStampClaim = existingClaim != null && existingClaim.getTimestamp("resultsEndedAt") == null
+
+            val holdSnap = db.collection("device_holds")
+                .document(myDeviceHash)
+                .get(Source.SERVER)
+                .await()
+            val shouldReleaseHold = holdSnap.exists() &&
+                holdSnap.getString("uid") == uid &&
+                holdSnap.getBoolean("active") == true
+
             db.runBatch { batch ->
-                batch.update(
-                    db.collection("vote_claims").document(claimId),
-                    mapOf("resultsEndedAt" to FieldValue.serverTimestamp())
-                )
+                if (shouldStampClaim) {
+                    batch.update(
+                        db.collection("vote_claims").document(claimId),
+                        mapOf("resultsEndedAt" to FieldValue.serverTimestamp())
+                    )
+                }
+                if (shouldReleaseHold) {
+                    batch.update(
+                        db.collection("device_holds").document(myDeviceHash),
+                        mapOf(
+                            "active" to false,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
                 batch.set(
                     db.collection("audit_logs").document(logId),
                     mapOf(
@@ -836,13 +1038,21 @@ class FirebaseVoterRepository(
                         "actorType" to "voter",
                         "actorUid" to uid,
                         "eventType" to "results_ended_early",
-                        "details" to mapOf("electionId" to electionId),
+                        "details" to mapOf(
+                            "electionId" to electionId,
+                            "trigger" to trigger,
+                            "holdReleased" to shouldReleaseHold,
+                            "deviceHashPrefix" to myDeviceHash.take(12)
+                        ),
                         "createdAt" to FieldValue.serverTimestamp()
                     )
                 )
             }.await()
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "device_holds/$myDeviceHash")
             Result.failure(e)
         }
     }
@@ -863,17 +1073,18 @@ class FirebaseVoterRepository(
                 OfficialResultsResponse(ok = false, message = "Election not found.")
             )
 
-            val electionInfo = electionDoc.toElectionInfo()
+            val serverNowMs = serverTimeProvider() ?: System.currentTimeMillis()
+            val serverNowTs = Timestamp(Date(serverNowMs))
+            val electionInfo = electionDoc.toElectionInfo(serverNowMs)
             val endsAtMs = electionDoc.endsAt?.toDate()?.time
-            val nowMs = System.currentTimeMillis()
-            val shouldBeUnlocked = electionDoc.status == "closed" || (endsAtMs != null && nowMs >= endsAtMs)
+            val shouldBeUnlocked = electionDoc.status == "closed" || (endsAtMs != null && serverNowMs >= endsAtMs)
 
             if (!shouldBeUnlocked) {
                 return Result.success(
                     OfficialResultsResponse(
                         ok = true,
                         unlocked = false,
-                        serverNow = Timestamp.now().toIsoString(),
+                        serverNow = serverNowTs.toIsoString(),
                         endsAt = electionInfo.endsAt,
                         electionTitle = electionInfo.title,
                         election = electionInfo
@@ -884,13 +1095,13 @@ class FirebaseVoterRepository(
             val submissionsSnap = try {
                 db.collection("ballot_submissions")
                     .whereEqualTo("electionId", electionId)
-                    .whereLessThanOrEqualTo("unlocksAt", Timestamp.now())
+                    .whereLessThanOrEqualTo("unlocksAt", serverNowTs)
                     .get()
                     .await()
             } catch (e: FirebaseFirestoreException) {
                 if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
                     try {
-                        val skewedNow = Timestamp(java.util.Date(System.currentTimeMillis() - 5000L))
+                        val skewedNow = Timestamp(Date(serverNowMs - 5000L))
                         db.collection("ballot_submissions")
                             .whereEqualTo("electionId", electionId)
                             .whereLessThanOrEqualTo("unlocksAt", skewedNow)
@@ -902,7 +1113,7 @@ class FirebaseVoterRepository(
                                 OfficialResultsResponse(
                                     ok = true,
                                     unlocked = false,
-                                    serverNow = Timestamp.now().toIsoString(),
+                                    serverNow = serverNowTs.toIsoString(),
                                     endsAt = electionInfo.endsAt,
                                     electionTitle = electionInfo.title,
                                     election = electionInfo
@@ -1146,9 +1357,34 @@ class FirebaseVoterRepository(
     companion object {
         const val CODE_VOTED_OTHER_DEVICE = "VOTED_OTHER_DEVICE"
         const val CODE_DEVICE_LOCKED_OTHER_VOTER = "DEVICE_LOCKED_OTHER_VOTER"
+        const val CODE_DEVICE_HOLD_OTHER_VOTER = "DEVICE_HOLD_OTHER_VOTER"
         const val MSG_VOTED_OTHER_DEVICE = "This voter has already voted on another device."
         const val MSG_DEVICE_LOCKED_OTHER_VOTER =
             "This device has already been used to record a ballot by another voter in this election."
+        const val MSG_DEVICE_HOLD_OTHER_VOTER =
+            "This device is holding results for another voter."
+
+        suspend fun fetchAuthoritativeServerTimeMs(): Long? = withContext(Dispatchers.IO) {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL("https://firestore.googleapis.com/").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "HEAD"
+                    connectTimeout = 5_000
+                    readTimeout = 5_000
+                    useCaches = false
+                }
+                connection.connect()
+                val dateMs = connection.date
+                if (dateMs > 0L) dateMs else null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("VoterAuth", "Failed to fetch authoritative server time: ${e.message}")
+                null
+            } finally {
+                connection?.disconnect()
+            }
+        }
 
         fun normalizeAndHashKey(rawInput: String): String {
             val cleaned = rawInput.trim()
@@ -1163,9 +1399,8 @@ class FirebaseVoterRepository(
     }
 }
 
-private fun ElectionDoc.toElectionInfo(): ElectionInfo {
+private fun ElectionDoc.toElectionInfo(nowMs: Long = System.currentTimeMillis()): ElectionInfo {
     val endsIso = endsAt.toIsoStringOrNull().orEmpty()
-    val nowMs = System.currentTimeMillis()
     val endsMs = endsAt?.toDate()?.time
     val unlocked = status == "closed" || (endsMs != null && nowMs >= endsMs)
     return ElectionInfo(
@@ -1176,6 +1411,7 @@ private fun ElectionDoc.toElectionInfo(): ElectionInfo {
         startsAt = startsAt.toIsoStringOrNull().orEmpty(),
         endsAt = endsIso,
         endsAtTimestamp = endsAt,
+        resultsWindowMinutes = resultsWindowMinutes.takeIf { it in 10L..525600L } ?: 1440L,
         resultsUnlocked = unlocked,
         weights = BotoWeights(
             mss = weightMss,

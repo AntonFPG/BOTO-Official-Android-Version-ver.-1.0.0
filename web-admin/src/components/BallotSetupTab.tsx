@@ -1,6 +1,6 @@
-import React, { useState } from "react";
-import { deleteDoc, doc, serverTimestamp, setDoc } from "firebase/firestore";
-import { Flag, ListOrdered, UserPlus, Trash2, Lock } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { Flag, ListOrdered, UserPlus, Trash2, Lock, Pencil } from "lucide-react";
 import { db, logAdminEvent, makeId } from "../lib/firebase";
 import type { Candidate, Election, Position, Team } from "../types/election";
 
@@ -37,15 +37,36 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
   const [teamCode, setTeamCode] = useState("");
   const [teamColor, setTeamColor] = useState(TEAM_SWATCHES[0]);
   const [teamTagline, setTeamTagline] = useState("");
+  const [editingTeamId, setEditingTeamId] = useState<string | null>(null);
 
   const [posTitle, setPosTitle] = useState("");
   const [posDesc, setPosDesc] = useState("");
   const [posWinners, setPosWinners] = useState(1);
+  const [editingPositionId, setEditingPositionId] = useState<string | null>(null);
 
   const [candName, setCandName] = useState("");
   const [candPosId, setCandPosId] = useState("");
   const [candTeamId, setCandTeamId] = useState("");
   const [candBio, setCandBio] = useState("");
+  const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setEditingTeamId(null);
+    setEditingPositionId(null);
+    setEditingCandidateId(null);
+    setTeamName("");
+    setTeamCode("");
+    setTeamColor(TEAM_SWATCHES[0]);
+    setTeamTagline("");
+    setPosTitle("");
+    setPosDesc("");
+    setPosWinners(1);
+    setCandName("");
+    setCandPosId("");
+    setCandTeamId("");
+    setCandBio("");
+    setError(null);
+  }, [election?.id]);
 
   if (!election) {
     return (
@@ -60,31 +81,71 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
     election.status === "archived" ||
     new Date(election.ends_at).getTime() <= Date.now();
 
+  const startEditTeam = (team: Team) => {
+    if (isLocked) return;
+    setEditingTeamId(team.id);
+    setTeamName(team.name);
+    setTeamCode(team.short_code);
+    setTeamColor(team.color_hex || TEAM_SWATCHES[0]);
+    setTeamTagline(team.tagline);
+    setError(null);
+  };
+
+  const cancelEditTeam = () => {
+    setEditingTeamId(null);
+    setTeamName("");
+    setTeamCode("");
+    setTeamColor(TEAM_SWATCHES[0]);
+    setTeamTagline("");
+    setError(null);
+  };
+
   const addTeam = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!db || isLocked) return;
     setBusy(true);
     setError(null);
     try {
-      const teamId = makeId("team");
-      await setDoc(doc(db, "elections", election.id, "teams", teamId), {
-        electionId: election.id,
-        electionStatus: election.status,
-        name: teamName.trim(),
-        shortCode: teamCode.trim().toUpperCase(),
-        colorHex: teamColor,
-        tagline: teamTagline.trim(),
-        sortOrder: teams.length,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await logAdminEvent(election.id, "TEAM_ADDED", { name: teamName.trim() });
-      setTeamName("");
-      setTeamCode("");
-      setTeamTagline("");
+      if (editingTeamId) {
+        await updateDoc(doc(db, "elections", election.id, "teams", editingTeamId), {
+          name: teamName.trim(),
+          shortCode: teamCode.trim().toUpperCase(),
+          colorHex: teamColor,
+          tagline: teamTagline.trim(),
+          updatedAt: serverTimestamp(),
+        });
+        await logAdminEvent(election.id, "TEAM_UPDATED", {
+          teamId: editingTeamId,
+          name: teamName.trim(),
+        });
+        cancelEditTeam();
+      } else {
+        const teamId = makeId("team");
+        await setDoc(doc(db, "elections", election.id, "teams", teamId), {
+          electionId: election.id,
+          electionStatus: election.status,
+          name: teamName.trim(),
+          shortCode: teamCode.trim().toUpperCase(),
+          colorHex: teamColor,
+          tagline: teamTagline.trim(),
+          sortOrder: teams.length,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await logAdminEvent(election.id, "TEAM_ADDED", { name: teamName.trim() });
+        setTeamName("");
+        setTeamCode("");
+        setTeamTagline("");
+      }
       onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add team.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : editingTeamId
+          ? "Could not update team."
+          : "Could not add team.",
+      );
     } finally {
       setBusy(false);
     }
@@ -94,7 +155,27 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
     if (!db || isLocked) return;
     await deleteDoc(doc(db, "elections", election.id, "teams", id));
     await logAdminEvent(election.id, "TEAM_REMOVED", { teamId: id });
+    if (editingTeamId === id) {
+      cancelEditTeam();
+    }
     onRefresh();
+  };
+
+  const startEditPosition = (pos: Position) => {
+    if (isLocked) return;
+    setEditingPositionId(pos.id);
+    setPosTitle(pos.title);
+    setPosDesc(pos.description);
+    setPosWinners(pos.max_winners);
+    setError(null);
+  };
+
+  const cancelEditPosition = () => {
+    setEditingPositionId(null);
+    setPosTitle("");
+    setPosDesc("");
+    setPosWinners(1);
+    setError(null);
   };
 
   const addPosition = async (e: React.FormEvent) => {
@@ -103,24 +184,44 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const positionId = makeId("pos");
-      await setDoc(doc(db, "elections", election.id, "positions", positionId), {
-        electionId: election.id,
-        electionStatus: election.status,
-        title: posTitle.trim(),
-        description: posDesc.trim(),
-        maxWinners: posWinners,
-        sortOrder: positions.length,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await logAdminEvent(election.id, "POSITION_ADDED", { title: posTitle.trim() });
-      setPosTitle("");
-      setPosDesc("");
-      setPosWinners(1);
+      if (editingPositionId) {
+        await updateDoc(doc(db, "elections", election.id, "positions", editingPositionId), {
+          title: posTitle.trim(),
+          description: posDesc.trim(),
+          maxWinners: posWinners,
+          updatedAt: serverTimestamp(),
+        });
+        await logAdminEvent(election.id, "POSITION_UPDATED", {
+          positionId: editingPositionId,
+          title: posTitle.trim(),
+        });
+        cancelEditPosition();
+      } else {
+        const positionId = makeId("pos");
+        await setDoc(doc(db, "elections", election.id, "positions", positionId), {
+          electionId: election.id,
+          electionStatus: election.status,
+          title: posTitle.trim(),
+          description: posDesc.trim(),
+          maxWinners: posWinners,
+          sortOrder: positions.length,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        await logAdminEvent(election.id, "POSITION_ADDED", { title: posTitle.trim() });
+        setPosTitle("");
+        setPosDesc("");
+        setPosWinners(1);
+      }
       onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add position.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : editingPositionId
+          ? "Could not update position."
+          : "Could not add position.",
+      );
     } finally {
       setBusy(false);
     }
@@ -130,7 +231,29 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
     if (!db || isLocked) return;
     await deleteDoc(doc(db, "elections", election.id, "positions", id));
     await logAdminEvent(election.id, "POSITION_REMOVED", { positionId: id });
+    if (editingPositionId === id) {
+      cancelEditPosition();
+    }
     onRefresh();
+  };
+
+  const startEditCandidate = (cand: Candidate) => {
+    if (isLocked) return;
+    setEditingCandidateId(cand.id);
+    setCandName(cand.full_name);
+    setCandPosId(cand.position_id);
+    setCandTeamId(cand.team_id ?? "");
+    setCandBio(cand.platform_summary);
+    setError(null);
+  };
+
+  const cancelEditCandidate = () => {
+    setEditingCandidateId(null);
+    setCandName("");
+    setCandPosId("");
+    setCandTeamId("");
+    setCandBio("");
+    setError(null);
   };
 
   const addCandidate = async (e: React.FormEvent) => {
@@ -144,30 +267,52 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const candId = makeId("cand");
-      const payload: Record<string, unknown> = {
-        electionId: election.id,
-        electionStatus: election.status,
-        positionId: targetPos,
-        fullName: candName.trim(),
-        platformSummary: candBio.trim(),
-        sortOrder: candidates.filter((c) => c.position_id === targetPos).length,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      if (candTeamId) {
-        payload.teamId = candTeamId;
+      if (editingCandidateId) {
+        await updateDoc(doc(db, "elections", election.id, "candidates", editingCandidateId), {
+          positionId: targetPos,
+          teamId: candTeamId || null,
+          fullName: candName.trim(),
+          platformSummary: candBio.trim(),
+          updatedAt: serverTimestamp(),
+        });
+        await logAdminEvent(election.id, "CANDIDATE_UPDATED", {
+          candidateId: editingCandidateId,
+          fullName: candName.trim(),
+          positionId: targetPos,
+        });
+        cancelEditCandidate();
+      } else {
+        const candId = makeId("cand");
+        const payload: Record<string, unknown> = {
+          electionId: election.id,
+          electionStatus: election.status,
+          positionId: targetPos,
+          fullName: candName.trim(),
+          platformSummary: candBio.trim(),
+          sortOrder: candidates.filter((c) => c.position_id === targetPos).length,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+        if (candTeamId) {
+          payload.teamId = candTeamId;
+        }
+        await setDoc(doc(db, "elections", election.id, "candidates", candId), payload);
+        await logAdminEvent(election.id, "CANDIDATE_ADDED", {
+          fullName: candName.trim(),
+          positionId: targetPos,
+        });
+        setCandName("");
+        setCandBio("");
       }
-      await setDoc(doc(db, "elections", election.id, "candidates", candId), payload);
-      await logAdminEvent(election.id, "CANDIDATE_ADDED", {
-        fullName: candName.trim(),
-        positionId: targetPos,
-      });
-      setCandName("");
-      setCandBio("");
       onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add candidate.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : editingCandidateId
+          ? "Could not update candidate."
+          : "Could not add candidate.",
+      );
     } finally {
       setBusy(false);
     }
@@ -177,6 +322,9 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
     if (!db || isLocked) return;
     await deleteDoc(doc(db, "elections", election.id, "candidates", id));
     await logAdminEvent(election.id, "CANDIDATE_REMOVED", { candidateId: id });
+    if (editingCandidateId === id) {
+      cancelEditCandidate();
+    }
     onRefresh();
   };
 
@@ -235,7 +383,9 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
               onSubmit={addTeam}
               className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5"
             >
-              <h3 className="text-base font-bold text-slate-900">Add Team / Slate</h3>
+              <h3 className="text-base font-bold text-slate-900">
+                {editingTeamId ? "Edit Team / Slate" : "Add Team / Slate"}
+              </h3>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Team Name</label>
                 <input
@@ -289,12 +439,24 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
-              <button
-                disabled={busy}
-                className="w-full rounded-xl bg-[#1E3A8A] py-2.5 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
-              >
-                Add Team
-              </button>
+              <div className="flex gap-2">
+                <button
+                  disabled={busy}
+                  className="flex-1 rounded-xl bg-[#1E3A8A] py-2.5 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
+                >
+                  {editingTeamId ? "Save Changes" : "Add Team"}
+                </button>
+                {editingTeamId && (
+                  <button
+                    type="button"
+                    onClick={cancelEditTeam}
+                    disabled={busy}
+                    className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
@@ -305,7 +467,11 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
               teams.map((team) => (
                 <div
                   key={team.id}
-                  className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4"
+                  className={`flex items-center justify-between rounded-2xl border p-4 ${
+                    editingTeamId === team.id
+                      ? "border-[#1E3A8A]/40 bg-blue-50/40"
+                      : "border-slate-200 bg-white"
+                  }`}
                 >
                   <div className="flex items-center gap-3">
                     <span
@@ -327,13 +493,24 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
                       Archived
                     </span>
                   ) : (
-                    <button
-                      onClick={() => deleteTeam(team.id)}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                      aria-label={`Delete ${team.name}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => startEditTeam(team)}
+                        className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-[#1E3A8A]"
+                        aria-label={`Edit ${team.name}`}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteTeam(team.id)}
+                        className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        aria-label={`Delete ${team.name}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   )}
                 </div>
               ))
@@ -349,7 +526,9 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
               onSubmit={addPosition}
               className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5"
             >
-              <h3 className="text-base font-bold text-slate-900">Add Ballot Position</h3>
+              <h3 className="text-base font-bold text-slate-900">
+                {editingPositionId ? "Edit Ballot Position" : "Add Ballot Position"}
+              </h3>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">
                   Position Title
@@ -387,12 +566,24 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
-              <button
-                disabled={busy}
-                className="w-full rounded-xl bg-[#1E3A8A] py-2.5 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
-              >
-                Add Position
-              </button>
+              <div className="flex gap-2">
+                <button
+                  disabled={busy}
+                  className="flex-1 rounded-xl bg-[#1E3A8A] py-2.5 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
+                >
+                  {editingPositionId ? "Save Changes" : "Add Position"}
+                </button>
+                {editingPositionId && (
+                  <button
+                    type="button"
+                    onClick={cancelEditPosition}
+                    disabled={busy}
+                    className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
@@ -403,7 +594,11 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
               positions.map((pos, idx) => (
                 <div
                   key={pos.id}
-                  className="flex items-center justify-between rounded-2xl border border-slate-200 bg-white p-4"
+                  className={`flex items-center justify-between rounded-2xl border p-4 ${
+                    editingPositionId === pos.id
+                      ? "border-[#1E3A8A]/40 bg-blue-50/40"
+                      : "border-slate-200 bg-white"
+                  }`}
                 >
                   <div>
                     <div className="flex items-center gap-2">
@@ -424,13 +619,24 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
                       Archived
                     </span>
                   ) : (
-                    <button
-                      onClick={() => deletePosition(pos.id)}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                      aria-label={`Delete ${pos.title}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => startEditPosition(pos)}
+                        className="rounded-lg p-2 text-slate-400 hover:bg-blue-50 hover:text-[#1E3A8A]"
+                        aria-label={`Edit ${pos.title}`}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deletePosition(pos.id)}
+                        className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                        aria-label={`Delete ${pos.title}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   )}
                 </div>
               ))
@@ -446,7 +652,9 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
               onSubmit={addCandidate}
               className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5"
             >
-              <h3 className="text-base font-bold text-slate-900">Add Candidate</h3>
+              <h3 className="text-base font-bold text-slate-900">
+                {editingCandidateId ? "Edit Candidate" : "Add Candidate"}
+              </h3>
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-600">Full Name</label>
                 <input
@@ -500,12 +708,24 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
                   className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
-              <button
-                disabled={busy || positions.length === 0}
-                className="w-full rounded-xl bg-[#1E3A8A] py-2.5 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
-              >
-                Add Candidate
-              </button>
+              <div className="flex gap-2">
+                <button
+                  disabled={busy || positions.length === 0}
+                  className="flex-1 rounded-xl bg-[#1E3A8A] py-2.5 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
+                >
+                  {editingCandidateId ? "Save Changes" : "Add Candidate"}
+                </button>
+                {editingCandidateId && (
+                  <button
+                    type="button"
+                    onClick={cancelEditCandidate}
+                    disabled={busy}
+                    className="rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
             </form>
           )}
 
@@ -532,7 +752,11 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
                           return (
                             <div
                               key={cand.id}
-                              className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5"
+                              className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 ${
+                                editingCandidateId === cand.id
+                                  ? "border-[#1E3A8A]/40 bg-blue-50/40"
+                                  : "border-slate-100 bg-slate-50"
+                              }`}
                             >
                               <div>
                                 <div className="flex flex-wrap items-center gap-2">
@@ -570,13 +794,24 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
                                   Archived
                                 </span>
                               ) : (
-                                <button
-                                  onClick={() => deleteCandidate(cand.id)}
-                                  className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                                  aria-label={`Delete ${cand.full_name}`}
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => startEditCandidate(cand)}
+                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-blue-50 hover:text-[#1E3A8A]"
+                                    aria-label={`Edit ${cand.full_name}`}
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteCandidate(cand.id)}
+                                    className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                                    aria-label={`Delete ${cand.full_name}`}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
                               )}
                             </div>
                           );

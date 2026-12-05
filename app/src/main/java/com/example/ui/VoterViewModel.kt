@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.FirebaseVoterRepository
 import com.example.model.BallotPositionSubmission
 import com.example.model.BoothContextResponse
+import com.example.model.DeviceHoldStatus
 import com.example.model.ElectionInfo
 import com.example.model.OfficialResultsResponse
 import com.example.model.PositionBallotDraft
@@ -29,6 +30,7 @@ enum class VoterDestination {
 
 data class VoterUiState(
     val isCheckingSession: Boolean = true,
+    val isDeviceHoldVerifiedClear: Boolean = false,
     val destination: VoterDestination = VoterDestination.AUTH,
     val signedInEmail: String? = null,
     val lockTitle: String = "",
@@ -47,6 +49,7 @@ data class VoterUiState(
     val positions: List<PositionInfo> = emptyList(),
     val serverOffsetMs: Long = 0L,
     val countdownText: String = "",
+    val resultsCloseCountdownText: String = "",
     val isCountdownUrgent: Boolean = false,
 
     // Screen 2: Guided Ranked Ballot
@@ -58,6 +61,7 @@ data class VoterUiState(
 
     // Screen 3: Time-Gated Results
     val isLoadingResults: Boolean = false,
+    val isEndingResults: Boolean = false,
     val resultsError: String? = null,
     val officialResults: OfficialResultsResponse? = null,
     val expandedBreakdownPositions: Set<String> = emptySet(),
@@ -83,26 +87,34 @@ class VoterViewModel(
         viewModelScope.launch {
             while (true) {
                 val state = _uiState.value
+                val election = state.officialResults?.election ?: state.election
                 val endsAtMs = TimeUtils.parseIsoMillis(
-                    state.officialResults?.endsAt ?: state.election?.endsAt
+                    state.officialResults?.endsAt ?: election?.endsAt
                 )
                 if (endsAtMs != null) {
                     val estimatedServerNow = System.currentTimeMillis() + state.serverOffsetMs
-                    val remaining = endsAtMs - estimatedServerNow
+                    val pollRemaining = endsAtMs - estimatedServerNow
+                    val windowMinutes = (election?.resultsWindowMinutes ?: 1440L).coerceIn(10L, 525600L)
+                    val resultsCloseAtMs = endsAtMs + windowMinutes * 60_000L
+                    val resultsWindowRemaining = resultsCloseAtMs - estimatedServerNow
+
                     _uiState.update {
                         it.copy(
-                            countdownText = TimeUtils.formatDurationRemaining(remaining),
-                            isCountdownUrgent = remaining in 1L..300_000L
+                            countdownText = TimeUtils.formatDurationRemaining(pollRemaining),
+                            resultsCloseCountdownText = TimeUtils.formatDurationRemaining(resultsWindowRemaining),
+                            isCountdownUrgent = pollRemaining in 1L..300_000L
                         )
                     }
-                    if (remaining <= 0L && state.destination == VoterDestination.RESULTS) {
-                        endResultsEarly()
-                    } else if (remaining <= 0L &&
-                        state.destination == VoterDestination.RESULTS &&
-                        state.officialResults?.unlocked == false &&
-                        !state.isLoadingResults
-                    ) {
-                        refreshResults()
+
+                    if (state.destination == VoterDestination.RESULTS) {
+                        if (resultsWindowRemaining <= 0L && !state.isEndingResults) {
+                            endResultsEarly(trigger = "expired")
+                        } else if (pollRemaining <= 0L &&
+                            state.officialResults?.unlocked == false &&
+                            !state.isLoadingResults
+                        ) {
+                            refreshResults()
+                        }
                     }
                 }
                 delay(1000L)
@@ -114,12 +126,79 @@ class VoterViewModel(
         _uiState.update {
             it.copy(
                 isCheckingSession = true,
+                isDeviceHoldVerifiedClear = false,
                 lockTitle = "",
                 lockMessage = "",
                 canRetrySessionCheck = false
             )
         }
         restoreClaimedSession()
+    }
+
+    fun verifyDeviceHoldBeforeScanner() {
+        if (_uiState.value.destination != VoterDestination.AUTH || _uiState.value.isCheckingSession) {
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDeviceHoldVerifiedClear = false) }
+            val result = withTimeoutOrNull(10_000L) {
+                repository.checkDeviceHold(currentUserId)
+            }
+            if (result == null) {
+                _uiState.update {
+                    it.copy(
+                        isDeviceHoldVerifiedClear = false,
+                        destination = VoterDestination.LOCKED,
+                        lockTitle = "Connection Required",
+                        lockMessage = "Timed out verifying device status. Connect to the internet and retry.",
+                        canRetrySessionCheck = true
+                    )
+                }
+                return@launch
+            }
+            result.fold(
+                onSuccess = { holdStatus ->
+                    when (holdStatus) {
+                        is DeviceHoldStatus.Clear -> {
+                            _uiState.update { it.copy(isDeviceHoldVerifiedClear = true) }
+                        }
+                        is DeviceHoldStatus.BlockedByOther -> {
+                            _uiState.update {
+                                it.copy(
+                                    isDeviceHoldVerifiedClear = false,
+                                    destination = VoterDestination.LOCKED,
+                                    lockTitle = "Device Holding Results",
+                                    lockMessage = holdStatus.message,
+                                    canRetrySessionCheck = false
+                                )
+                            }
+                        }
+                        is DeviceHoldStatus.OwnedActive -> {
+                            _uiState.update {
+                                it.copy(
+                                    isCheckingSession = true,
+                                    isDeviceHoldVerifiedClear = false
+                                )
+                            }
+                            restoreClaimedSession()
+                        }
+                    }
+                },
+                onFailure = { error ->
+                    Log.w("VoterViewModel", "Pre-scanner device hold check failed: ${error.message}", error)
+                    _uiState.update {
+                        it.copy(
+                            isDeviceHoldVerifiedClear = false,
+                            destination = VoterDestination.LOCKED,
+                            lockTitle = "Verification Required",
+                            lockMessage = error.localizedMessage
+                                ?: "Unable to verify device status offline. Connect to the internet and retry.",
+                            canRetrySessionCheck = true
+                        )
+                    }
+                }
+            )
+        }
     }
 
     private fun restoreClaimedSession() {
@@ -133,6 +212,7 @@ class VoterViewModel(
                 _uiState.update {
                     it.copy(
                         isCheckingSession = false,
+                        isDeviceHoldVerifiedClear = false,
                         destination = VoterDestination.LOCKED,
                         lockTitle = "Connection Required",
                         lockMessage = "Timed out verifying voter and device status. Connect to the internet and retry.",
@@ -148,7 +228,20 @@ class VoterViewModel(
                             _uiState.update {
                                 it.copy(
                                     isCheckingSession = false,
+                                    isDeviceHoldVerifiedClear = true,
                                     destination = VoterDestination.AUTH
+                                )
+                            }
+                        }
+                        ctx.code == FirebaseVoterRepository.CODE_DEVICE_HOLD_OTHER_VOTER -> {
+                            _uiState.update {
+                                it.copy(
+                                    isCheckingSession = false,
+                                    isDeviceHoldVerifiedClear = false,
+                                    destination = VoterDestination.LOCKED,
+                                    lockTitle = "Device Holding Results",
+                                    lockMessage = ctx.message ?: FirebaseVoterRepository.MSG_DEVICE_HOLD_OTHER_VOTER,
+                                    canRetrySessionCheck = false
                                 )
                             }
                         }
@@ -156,6 +249,7 @@ class VoterViewModel(
                             _uiState.update {
                                 it.copy(
                                     isCheckingSession = false,
+                                    isDeviceHoldVerifiedClear = false,
                                     destination = VoterDestination.LOCKED,
                                     lockTitle = "Voter Already Voted",
                                     lockMessage = ctx.message ?: FirebaseVoterRepository.MSG_VOTED_OTHER_DEVICE,
@@ -167,6 +261,7 @@ class VoterViewModel(
                             _uiState.update {
                                 it.copy(
                                     isCheckingSession = false,
+                                    isDeviceHoldVerifiedClear = false,
                                     destination = VoterDestination.LOCKED,
                                     lockTitle = "Device Already Used",
                                     lockMessage = ctx.message ?: FirebaseVoterRepository.MSG_DEVICE_LOCKED_OTHER_VOTER,
@@ -178,6 +273,7 @@ class VoterViewModel(
                             _uiState.update {
                                 it.copy(
                                     isCheckingSession = false,
+                                    isDeviceHoldVerifiedClear = true,
                                     destination = VoterDestination.AUTH,
                                     authError = ctx.message
                                 )
@@ -192,6 +288,7 @@ class VoterViewModel(
                     _uiState.update {
                         it.copy(
                             isCheckingSession = false,
+                            isDeviceHoldVerifiedClear = false,
                             destination = VoterDestination.LOCKED,
                             lockTitle = "Verification Required",
                             lockMessage = error.localizedMessage
@@ -214,7 +311,7 @@ class VoterViewModel(
             _uiState.update { it.copy(authError = "Please enter or scan a valid voter key.") }
             return
         }
-        if (_uiState.value.isAuthenticating) return
+        if (_uiState.value.isAuthenticating || !_uiState.value.isDeviceHoldVerifiedClear) return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isAuthenticating = true, authError = null) }
@@ -222,10 +319,23 @@ class VoterViewModel(
             result.fold(
                 onSuccess = { ctx ->
                     when {
+                        ctx.code == FirebaseVoterRepository.CODE_DEVICE_HOLD_OTHER_VOTER -> {
+                            _uiState.update {
+                                it.copy(
+                                    isAuthenticating = false,
+                                    isDeviceHoldVerifiedClear = false,
+                                    destination = VoterDestination.LOCKED,
+                                    lockTitle = "Device Holding Results",
+                                    lockMessage = ctx.message ?: FirebaseVoterRepository.MSG_DEVICE_HOLD_OTHER_VOTER,
+                                    canRetrySessionCheck = false
+                                )
+                            }
+                        }
                         ctx.code == FirebaseVoterRepository.CODE_VOTED_OTHER_DEVICE -> {
                             _uiState.update {
                                 it.copy(
                                     isAuthenticating = false,
+                                    isDeviceHoldVerifiedClear = false,
                                     destination = VoterDestination.LOCKED,
                                     lockTitle = "Voter Already Voted",
                                     lockMessage = ctx.message ?: FirebaseVoterRepository.MSG_VOTED_OTHER_DEVICE,
@@ -237,6 +347,7 @@ class VoterViewModel(
                             _uiState.update {
                                 it.copy(
                                     isAuthenticating = false,
+                                    isDeviceHoldVerifiedClear = false,
                                     destination = VoterDestination.LOCKED,
                                     lockTitle = "Device Already Used",
                                     lockMessage = ctx.message ?: FirebaseVoterRepository.MSG_DEVICE_LOCKED_OTHER_VOTER,
@@ -549,23 +660,47 @@ class VoterViewModel(
         _uiState.update { it.copy(showEndResultsConfirmation = show, showLogoutDialog = false) }
     }
 
-    fun endResultsEarly() {
-        val electionId = _uiState.value.election?.id
+    fun endResultsEarly(trigger: String = "manual") {
+        val state = _uiState.value
+        if (state.isEndingResults) return
+        val electionId = state.election?.id
         viewModelScope.launch {
-            if (!electionId.isNullOrBlank()) {
-                repository.endResultsEarly(electionId)
+            _uiState.update { it.copy(isEndingResults = true, resultsError = null) }
+            val result = if (!electionId.isNullOrBlank()) {
+                repository.endResultsEarly(electionId, trigger)
+            } else {
+                Result.success(Unit)
             }
-            _uiState.update {
-                it.copy(
-                    showLogoutDialog = false,
-                    showEndResultsConfirmation = false,
-                    destination = VoterDestination.AUTH,
-                    keyHash = null,
-                    voterStatus = null,
-                    election = null,
-                    officialResults = null
-                )
-            }
+            result.fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isEndingResults = false,
+                            isDeviceHoldVerifiedClear = false,
+                            showLogoutDialog = false,
+                            showEndResultsConfirmation = false,
+                            destination = VoterDestination.AUTH,
+                            keyHash = null,
+                            voterStatus = null,
+                            election = null,
+                            officialResults = null,
+                            countdownText = "",
+                            resultsCloseCountdownText = ""
+                        )
+                    }
+                    verifyDeviceHoldBeforeScanner()
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isEndingResults = false,
+                            showEndResultsConfirmation = false,
+                            resultsError = err.localizedMessage
+                                ?: "Unable to end results offline. Connect to the internet and try again."
+                        )
+                    }
+                }
+            )
         }
     }
 

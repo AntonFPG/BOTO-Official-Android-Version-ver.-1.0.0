@@ -60,4 +60,16 @@
     <string name="results_comparative_methods">Comparative Methods</string>
     <string name="results_winner_badge">Official Winner</string>
     <string name="results_boto_score_label">BOTO Score</string>
+    <string name="results_closes_in_badge">Closes in %1$s</string>
+    <string name="results_closes_soon">a moment</string>
+    <string name="results_logout_dialog_title">Log Out or End Results</string>
+    <string name="results_logout_dialog_body">Your results will close in %1$s. Log out now to keep this device reserved, or end your results view if you are done checking.</string>
+    <string name="results_end_early_button">I\'m Done - End Results</string>
+    <string name="results_cancel_button">Cancel</string>
+    <string name="results_end_confirm_badge">Permanent Action</string>
+    <string name="results_end_confirm_title">End Results View?</string>
+    <string name="results_end_confirm_body">You won\'t be able to view this receipt again. Other voters will be able to use this device for other elections.</string>
+    <string name="results_end_confirm_button">Confirm - End Results</string>
+    <string name="results_ending_progress">Ending results…</string>
+    <string name="results_back_button">Back</string>
 </resources>

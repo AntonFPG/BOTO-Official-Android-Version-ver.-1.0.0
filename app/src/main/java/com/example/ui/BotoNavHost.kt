@@ -102,6 +102,7 @@ fun BotoNavHost(
                 state = state,
                 onManualKeyChanged = viewModel::onManualKeyChanged,
                 onSubmitVoterKey = viewModel::submitVoterKey,
+                onVerifyDeviceHold = viewModel::verifyDeviceHoldBeforeScanner,
                 onSignOutGoogle = handleSignOut
             )
         }
@@ -126,7 +127,7 @@ fun BotoNavHost(
                 onSignOut = handleSignOut,
                 onShowLogoutDialog = viewModel::setShowLogoutDialog,
                 onShowEndResultsConfirmation = viewModel::setShowEndResultsConfirmation,
-                onEndResultsEarly = viewModel::endResultsEarly
+                onEndResultsEarly = { viewModel.endResultsEarly("manual") }
             )
         }
         composable(ROUTE_LOCKED) {

@@ -426,6 +426,36 @@
       },
       "required": ["electionId", "uid", "keyHash", "deviceHash", "createdAt"]
     },
+    "DeviceHold": {
+      "title": "DeviceHold",
+      "description": "Active results-window hold keyed by {deviceHash} blocking other accounts from scanning on this device until the voter ends results or holdUntil expires.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the voter holding results on this device."
+        },
+        "electionId": {
+          "type": "string",
+          "description": "Election ID whose results window is active."
+        },
+        "holdUntil": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-validated timestamp when the results hold expires (election endsAt + resultsWindowMinutes)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "True while the results hold is active; set to false by the owning voter when ending results early or on expiry."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation or release (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["uid", "electionId", "holdUntil", "active", "updatedAt"]
+    },
     "BallotSubmission": {
       "title": "BallotSubmission",
       "description": "Anonymized cast ballot containing ranked preferences per position without voter key or UID fields inside the body.",
@@ -519,6 +549,10 @@
     "/device_locks/{lockId}": {
       "schema": { "$ref": "#/entities/DeviceLock" },
       "description": "Per-device per-election immutable locks created atomically upon ballot submission."
+    },
+    "/device_holds/{deviceHash}": {
+      "schema": { "$ref": "#/entities/DeviceHold" },
+      "description": "Per-device active results-window holds created atomically upon ballot submission and cleared on early end, server-time expiry, or admin maintenance."
     },
     "/ballot_submissions/{ballotId}": {
       "schema": { "$ref": "#/entities/BallotSubmission" },

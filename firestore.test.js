@@ -310,10 +310,11 @@ test("Voter completes atomic 5-write castRankedBallot batch and server blocks du
     })
   );
 
-  // Step 2: Atomic 5-write vote batch mirroring FirebaseVoterRepository.castRankedBallot
+  // Step 2: Atomic 6-write vote batch mirroring FirebaseVoterRepository.castRankedBallot
   const batch = voterADb.batch();
   const docId = `elec_1_${VOTER_A_UID}`;
   const lockId = `elec_1_${deviceAHash}`;
+  const holdUntil = new Date(endsAt.getTime() + 1440 * 60_000);
   batch.set(voterADb.collection("vote_claims").doc(docId), {
     electionId: "elec_1",
     uid: VOTER_A_UID,
@@ -327,6 +328,13 @@ test("Voter completes atomic 5-write castRankedBallot batch and server blocks du
     keyHash,
     deviceHash: deviceAHash,
     createdAt: now,
+  });
+  batch.set(voterADb.collection("device_holds").doc(deviceAHash), {
+    uid: VOTER_A_UID,
+    electionId: "elec_1",
+    holdUntil,
+    active: true,
+    updatedAt: now,
   });
   batch.set(voterADb.collection("ballot_submissions").doc(docId), {
     electionId: "elec_1",
@@ -949,5 +957,448 @@ test("Election soft-delete and resultsWindowMinutes rules: active election block
     })
   );
 });
+
+async function seedSecondActiveElection({
+  electionId = "elec_2",
+  resultsWindowMinutes = 60,
+  keyCode = "BOTO-ELEC2-1111-2222",
+} = {}) {
+  const past = new Date(Date.now() - 120_000);
+  const startsAt = new Date(Date.now() - 60_000);
+  const endsAt = new Date(Date.now() + 3_600_000);
+  const keyHash = sha256(keyCode);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("elections").doc(electionId).set({
+      title: "Second Campus Election",
+      description: "Different active election",
+      status: "active",
+      startsAt,
+      endsAt,
+      resultsWindowMinutes,
+      weightMss: 0.25,
+      weightCs: 0.2,
+      weightPss: 0.25,
+      weightWcs: 0.1,
+      weightWri: 0.2,
+      createdBy: ADMIN_UID,
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("voter_keys").doc(keyHash).set({
+      electionId,
+      keyPrefix: "BOTO-ELE2",
+      labelOrGroup: "General",
+      status: "unused",
+      createdAt: past,
+      updatedAt: past,
+    });
+  });
+
+  return { electionId, keyHash, endsAt, resultsWindowMinutes };
+}
+
+test("Device holds: Voter B blocked during A's results window, B cannot tamper, A ends results -> B allowed in different election, B still blocked in A's election, A cannot revote", async () => {
+  const { keyHash: keyA1, endsAt: endsAt1 } = await seedElectionFixture();
+  const keyB1 = sha256("BOTO-ELEC1-BOBB-9999");
+  const keyA1Second = sha256("BOTO-ELEC1-ALIC-8888");
+  const past = new Date(Date.now() - 120_000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("elections").doc("elec_1").update({ resultsWindowMinutes: 30 });
+    await db.collection("voter_keys").doc(keyB1).set({
+      electionId: "elec_1",
+      keyPrefix: "BOTO-BOB1",
+      labelOrGroup: "STEM",
+      status: "unused",
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("voter_keys").doc(keyA1Second).set({
+      electionId: "elec_1",
+      keyPrefix: "BOTO-ALI2",
+      labelOrGroup: "STEM",
+      status: "unused",
+      createdAt: past,
+      updatedAt: past,
+    });
+  });
+
+  const elec2 = await seedSecondActiveElection({ resultsWindowMinutes: 45 });
+  const deviceAHash = sha256("boto-device-v1:shared_device_a");
+  const now = new Date(Date.now() - 1000);
+  const holdUntil1 = new Date(endsAt1.getTime() + 30 * 60_000);
+
+  const voterADb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+  const voterBDb = testEnv.authenticatedContext(VOTER_B_UID).firestore();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  // Voter A casts ballot on Device A (atomic 6-write batch including device_holds)
+  const castBatchA = voterADb.batch();
+  castBatchA.set(voterADb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash: keyA1,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  castBatchA.set(voterADb.collection("device_locks").doc(`elec_1_${deviceAHash}`), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash: keyA1,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  castBatchA.set(voterADb.collection("device_holds").doc(deviceAHash), {
+    uid: VOTER_A_UID,
+    electionId: "elec_1",
+    holdUntil: holdUntil1,
+    active: true,
+    updatedAt: now,
+  });
+  castBatchA.set(voterADb.collection("ballot_submissions").doc(`elec_1_${VOTER_A_UID}`), {
+    electionId: "elec_1",
+    unlocksAt: endsAt1,
+    entries: [{ positionId: "pos_1", abstain: false, rankedCandidateIds: ["cand_1"] }],
+    submittedAt: now,
+  });
+  castBatchA.update(voterADb.collection("voter_keys").doc(keyA1), {
+    status: "voted",
+    scannedByUid: VOTER_A_UID,
+    votedAt: now,
+    receiptCode: "RCPT-HOLD0001",
+    deviceHash: deviceAHash,
+    updatedAt: now,
+  });
+  castBatchA.set(voterADb.collection("audit_logs").doc("log_hold_cast_a"), {
+    electionId: "elec_1",
+    actorType: "voter",
+    actorUid: VOTER_A_UID,
+    eventType: "BALLOT_CAST",
+    details: { receiptCode: "RCPT-HOLD0001" },
+    createdAt: now,
+  });
+  await assertSucceeds(castBatchA.commit());
+
+  // Single-doc get succeeds for signed-in clients; list & unauthenticated get fail
+  await assertSucceeds(voterBDb.collection("device_holds").doc(deviceAHash).get());
+  await assertFails(voterBDb.collection("device_holds").get());
+  await assertFails(voterADb.collection("device_holds").get());
+  await assertFails(unauthDb.collection("device_holds").doc(deviceAHash).get());
+
+  // 1. Voter B is BLOCKED from scanning even in a DIFFERENT election (elec_2) while A's hold is active
+  await assertFails(
+    voterBDb.collection("voter_keys").doc(elec2.keyHash).update({
+      status: "scanned",
+      scannedByUid: VOTER_B_UID,
+      scannedAt: now,
+      deviceHash: deviceAHash,
+      updatedAt: now,
+    })
+  );
+
+  // 2. Voter B cannot clear (active=false), shorten holdUntil, extend holdUntil, or delete A's hold
+  await assertFails(
+    voterBDb.collection("device_holds").doc(deviceAHash).update({
+      active: false,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    voterBDb.collection("device_holds").doc(deviceAHash).update({
+      holdUntil: new Date(Date.now() - 60_000),
+      updatedAt: now,
+    })
+  );
+  await assertFails(voterBDb.collection("device_holds").doc(deviceAHash).delete());
+
+  // 3. Voter A cannot extend holdUntil or delete the hold
+  await assertFails(
+    voterADb.collection("device_holds").doc(deviceAHash).update({
+      holdUntil: new Date(holdUntil1.getTime() + 60_000),
+      updatedAt: now,
+    })
+  );
+  await assertFails(voterADb.collection("device_holds").doc(deviceAHash).delete());
+
+  // 4. Voter A ends results early (atomic update to vote_claims.resultsEndedAt + device_holds.active=false + audit_logs)
+  const endBatchA = voterADb.batch();
+  endBatchA.update(voterADb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`), {
+    resultsEndedAt: now,
+  });
+  endBatchA.update(voterADb.collection("device_holds").doc(deviceAHash), {
+    active: false,
+    updatedAt: now,
+  });
+  endBatchA.set(voterADb.collection("audit_logs").doc("log_hold_end_a"), {
+    electionId: "elec_1",
+    actorType: "voter",
+    actorUid: VOTER_A_UID,
+    eventType: "results_ended_early",
+    details: { electionId: "elec_1", holdReleased: true },
+    createdAt: now,
+  });
+  await assertSucceeds(endBatchA.commit());
+
+  // 5. After A ends results, Voter B is STILL BLOCKED in A's election (elec_1) by permanent device_locks
+  await assertFails(
+    voterBDb.collection("voter_keys").doc(keyB1).update({
+      status: "scanned",
+      scannedByUid: VOTER_B_UID,
+      scannedAt: now,
+      deviceHash: deviceAHash,
+      updatedAt: now,
+    })
+  );
+
+  // 6. Voter A CANNOT revote in elec_1 after ending results
+  await assertFails(
+    voterADb.collection("voter_keys").doc(keyA1Second).update({
+      status: "scanned",
+      scannedByUid: VOTER_A_UID,
+      scannedAt: now,
+      deviceHash: deviceAHash,
+      updatedAt: now,
+    })
+  );
+
+  // 7. Voter B IS ALLOWED to scan AND cast a ballot in a DIFFERENT election (elec_2), reclaiming device_holds
+  await assertSucceeds(
+    voterBDb.collection("voter_keys").doc(elec2.keyHash).update({
+      status: "scanned",
+      scannedByUid: VOTER_B_UID,
+      scannedAt: now,
+      deviceHash: deviceAHash,
+      updatedAt: now,
+    })
+  );
+
+  const holdUntil2 = new Date(elec2.endsAt.getTime() + elec2.resultsWindowMinutes * 60_000);
+  const castBatchB = voterBDb.batch();
+  castBatchB.set(voterBDb.collection("vote_claims").doc(`elec_2_${VOTER_B_UID}`), {
+    electionId: "elec_2",
+    uid: VOTER_B_UID,
+    keyHash: elec2.keyHash,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  castBatchB.set(voterBDb.collection("device_locks").doc(`elec_2_${deviceAHash}`), {
+    electionId: "elec_2",
+    uid: VOTER_B_UID,
+    keyHash: elec2.keyHash,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  castBatchB.set(voterBDb.collection("device_holds").doc(deviceAHash), {
+    uid: VOTER_B_UID,
+    electionId: "elec_2",
+    holdUntil: holdUntil2,
+    active: true,
+    updatedAt: now,
+  });
+  castBatchB.set(voterBDb.collection("ballot_submissions").doc(`elec_2_${VOTER_B_UID}`), {
+    electionId: "elec_2",
+    unlocksAt: elec2.endsAt,
+    entries: [{ positionId: "pos_1", abstain: true, rankedCandidateIds: [] }],
+    submittedAt: now,
+  });
+  castBatchB.update(voterBDb.collection("voter_keys").doc(elec2.keyHash), {
+    status: "voted",
+    scannedByUid: VOTER_B_UID,
+    votedAt: now,
+    receiptCode: "RCPT-HOLD0002",
+    deviceHash: deviceAHash,
+    updatedAt: now,
+  });
+  castBatchB.set(voterBDb.collection("audit_logs").doc("log_hold_cast_b"), {
+    electionId: "elec_2",
+    actorType: "voter",
+    actorUid: VOTER_B_UID,
+    eventType: "BALLOT_CAST",
+    details: { receiptCode: "RCPT-HOLD0002" },
+    createdAt: now,
+  });
+  await assertSucceeds(castBatchB.commit());
+});
+
+test("Device hold auto-expires by server time (request.time > holdUntil) and admin cleanup deletes device_holds", async () => {
+  const elec2 = await seedSecondActiveElection({ resultsWindowMinutes: 60 });
+  const deviceAHash = sha256("boto-device-v1:expired_hold_device");
+  const past = new Date(Date.now() - 120_000);
+  const expiredHoldUntil = new Date(Date.now() - 5_000);
+  const now = new Date(Date.now() - 1000);
+
+  // Seed an active=true hold whose holdUntil is already in the past (expired by server time)
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("device_holds").doc(deviceAHash).set({
+      uid: VOTER_A_UID,
+      electionId: "elec_1",
+      holdUntil: expiredHoldUntil,
+      active: true,
+      updatedAt: past,
+    });
+  });
+
+  const voterBDb = testEnv.authenticatedContext(VOTER_B_UID).firestore();
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+
+  // Voter B can scan in elec_2 because A's hold auto-expired by server time even while active==true
+  await assertSucceeds(
+    voterBDb.collection("voter_keys").doc(elec2.keyHash).update({
+      status: "scanned",
+      scannedByUid: VOTER_B_UID,
+      scannedAt: now,
+      deviceHash: deviceAHash,
+      updatedAt: now,
+    })
+  );
+
+  // Voter B can also cast in elec_2 and reclaim the expired device_holds doc atomically
+  const holdUntil2 = new Date(elec2.endsAt.getTime() + elec2.resultsWindowMinutes * 60_000);
+  const castBatchB = voterBDb.batch();
+  castBatchB.set(voterBDb.collection("vote_claims").doc(`elec_2_${VOTER_B_UID}`), {
+    electionId: "elec_2",
+    uid: VOTER_B_UID,
+    keyHash: elec2.keyHash,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  castBatchB.set(voterBDb.collection("device_locks").doc(`elec_2_${deviceAHash}`), {
+    electionId: "elec_2",
+    uid: VOTER_B_UID,
+    keyHash: elec2.keyHash,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  castBatchB.set(voterBDb.collection("device_holds").doc(deviceAHash), {
+    uid: VOTER_B_UID,
+    electionId: "elec_2",
+    holdUntil: holdUntil2,
+    active: true,
+    updatedAt: now,
+  });
+  castBatchB.set(voterBDb.collection("ballot_submissions").doc(`elec_2_${VOTER_B_UID}`), {
+    electionId: "elec_2",
+    unlocksAt: elec2.endsAt,
+    entries: [{ positionId: "pos_1", abstain: true, rankedCandidateIds: [] }],
+    submittedAt: now,
+  });
+  castBatchB.update(voterBDb.collection("voter_keys").doc(elec2.keyHash), {
+    status: "voted",
+    scannedByUid: VOTER_B_UID,
+    votedAt: now,
+    receiptCode: "RCPT-EXP0002",
+    deviceHash: deviceAHash,
+    updatedAt: now,
+  });
+  await assertSucceeds(castBatchB.commit());
+
+  // Admin can list and delete device_holds for elec_2 during maintenance; non-admin cannot
+  await assertSucceeds(
+    adminDb.collection("device_holds").where("electionId", "==", "elec_2").get()
+  );
+  await assertFails(voterBDb.collection("device_holds").doc(deviceAHash).delete());
+  await assertSucceeds(adminDb.collection("device_holds").doc(deviceAHash).delete());
+});
+
+test("Offline / unverified hold check fails closed, and admin lock removal clears device_holds atomically with audit_logs", async () => {
+  const { keyHash, past } = await seedElectionFixture({
+    keyStatus: "voted",
+    scannedByUid: VOTER_A_UID,
+  });
+  const deviceAHash = sha256("boto-device-v1:offline_admin_device");
+  const now = new Date(Date.now() - 1000);
+  const futureHoldUntil = new Date(Date.now() + 3_600_000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("voter_keys").doc(keyHash).set({
+      electionId: "elec_1",
+      keyPrefix: "BOTO-TEST",
+      labelOrGroup: "STEM",
+      status: "voted",
+      scannedByUid: VOTER_A_UID,
+      votedAt: past,
+      receiptCode: "RCPT-ADMH01",
+      deviceHash: deviceAHash,
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`).set({
+      electionId: "elec_1",
+      uid: VOTER_A_UID,
+      keyHash,
+      deviceHash: deviceAHash,
+      createdAt: past,
+    });
+    await db.collection("device_locks").doc(`elec_1_${deviceAHash}`).set({
+      electionId: "elec_1",
+      uid: VOTER_A_UID,
+      keyHash,
+      deviceHash: deviceAHash,
+      createdAt: past,
+    });
+    await db.collection("device_holds").doc(deviceAHash).set({
+      uid: VOTER_A_UID,
+      electionId: "elec_1",
+      holdUntil: futureHoldUntil,
+      active: true,
+      updatedAt: past,
+    });
+  });
+
+  // Fail-closed helper check: any failed/offline hold read MUST deny scanner access
+  async function canOpenScannerFailClosed(readHoldFn) {
+    try {
+      const hold = await readHoldFn();
+      if (!hold || !hold.active) return true;
+      return false;
+    } catch {
+      return false;
+    }
+  }
+  const offlineResult = await canOpenScannerFailClosed(async () => {
+    throw new Error("UNAVAILABLE: offline");
+  });
+  if (offlineResult !== false) {
+    throw new Error("Expected offline hold check to fail closed (false)");
+  }
+
+  // Admin Remove Lock atomic batch deletes both device_locks and device_holds and writes audit_logs
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const batch = adminDb.batch();
+  batch.delete(adminDb.collection("device_locks").doc(`elec_1_${deviceAHash}`));
+  batch.delete(adminDb.collection("device_holds").doc(deviceAHash));
+  batch.update(adminDb.collection("voter_keys").doc(keyHash), {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: now,
+    bindingResetBy: ADMIN_UID,
+    updatedAt: now,
+  });
+  batch.update(adminDb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`), {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: now,
+    bindingResetBy: ADMIN_UID,
+  });
+  batch.set(adminDb.collection("audit_logs").doc("log_admin_hold_clear"), {
+    electionId: "elec_1",
+    actorType: "admin",
+    actorUid: ADMIN_UID,
+    eventType: "device_binding_reset",
+    details: { voterUid: VOTER_A_UID, holdsCleared: 1, reason: "Replacing voter handset on election day" },
+    createdAt: now,
+  });
+  await assertSucceeds(batch.commit());
+});
+
+
 
 

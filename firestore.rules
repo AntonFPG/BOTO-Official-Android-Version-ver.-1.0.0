@@ -162,6 +162,30 @@ service cloud.firestore {
              isRecentServerTimestamp(data.createdAt);
     }
 
+    function electionHoldUntil(electionData) {
+      return electionData.endsAt + duration.value(
+        ('resultsWindowMinutes' in electionData && electionData.resultsWindowMinutes is int)
+          ? electionData.resultsWindowMinutes
+          : 1440,
+        'm'
+      );
+    }
+
+    function isValidDeviceHold(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             isValidId(data.electionId) &&
+             data.holdUntil is timestamp &&
+             data.active is bool &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
+    function hasActiveForeignDeviceHold(deviceHash, uid) {
+      return exists(/databases/$(database)/documents/device_holds/$(deviceHash)) &&
+             get(/databases/$(database)/documents/device_holds/$(deviceHash)).data.active == true &&
+             get(/databases/$(database)/documents/device_holds/$(deviceHash)).data.uid != uid &&
+             request.time <= get(/databases/$(database)/documents/device_holds/$(deviceHash)).data.holdUntil;
+    }
+
     function isValidBallotSubmission(data) {
       return isValidId(data.electionId) &&
              data.unlocksAt is timestamp &&
@@ -394,7 +418,8 @@ service cloud.firestore {
                inc.diff(ext).affectedKeys().hasOnly(['status', 'scannedByUid', 'scannedAt', 'deviceHash', 'voterEmail', 'voterName', 'updatedAt']) &&
                get(/databases/$(database)/documents/elections/$(eid)).data.status == 'active' &&
                !exists(/databases/$(database)/documents/vote_claims/$(eid + '_' + uid)) &&
-               !exists(/databases/$(database)/documents/device_locks/$(eid + '_' + inc.deviceHash));
+               !exists(/databases/$(database)/documents/device_locks/$(eid + '_' + inc.deviceHash)) &&
+               !hasActiveForeignDeviceHold(inc.deviceHash, uid);
       }
 
       function canVoterCastVoterKey(kHash, inc, ext, eid, uid) {
@@ -481,11 +506,16 @@ service cloud.firestore {
                        request.time >= get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.startsAt &&
                        request.time <= get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.endsAt &&
                        !exists(/databases/$(database)/documents/device_locks/$(incoming().electionId + '_' + incoming().deviceHash)) &&
+                       !hasActiveForeignDeviceHold(incoming().deviceHash, request.auth.uid) &&
                        get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.electionId == incoming().electionId &&
                        get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status in ['unused', 'scanned'] &&
                        getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status == 'voted' &&
                        getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.deviceHash == incoming().deviceHash &&
                        existsAfter(/databases/$(database)/documents/device_locks/$(incoming().electionId + '_' + incoming().deviceHash)) &&
+                       existsAfter(/databases/$(database)/documents/device_holds/$(incoming().deviceHash)) &&
+                       getAfter(/databases/$(database)/documents/device_holds/$(incoming().deviceHash)).data.uid == request.auth.uid &&
+                       getAfter(/databases/$(database)/documents/device_holds/$(incoming().deviceHash)).data.electionId == incoming().electionId &&
+                       getAfter(/databases/$(database)/documents/device_holds/$(incoming().deviceHash)).data.active == true &&
                        existsAfter(/databases/$(database)/documents/ballot_submissions/$(claimId));
 
       allow update: if isSignedIn() &&
@@ -520,7 +550,7 @@ service cloud.firestore {
                          // Voter ending results early
                          (existing().uid == request.auth.uid &&
                           (!('resultsEndedAt' in existing()) || existing().resultsEndedAt == null) &&
-                          incoming().resultsEndedAt == request.time &&
+                          isRecentServerTimestamp(incoming().resultsEndedAt) &&
                           incoming().deviceHash == existing().deviceHash &&
                           (!('resetPending' in existing()) || incoming().resetPending == existing().resetPending) &&
                           (!('bindingResetAt' in existing()) || incoming().bindingResetAt == existing().bindingResetAt) &&
@@ -569,6 +599,59 @@ service cloud.firestore {
       allow update: if false;
       // Admin may delete a device lock to allow replacement devices or perform election maintenance
       allow delete: if isAdmin() && isValidCompositeId(lockId);
+    }
+
+    match /device_holds/{deviceHash} {
+      // Clients may single-doc get their device hold, never list. Admins may list for cleanup.
+      allow get: if isAdmin() || (isSignedIn() && isValidKeyHash(deviceHash));
+      allow list: if isAdmin();
+
+      // Created atomically inside the ballot-cast batch; holdUntil is strictly server-validated from election.endsAt + resultsWindowMinutes.
+      allow create: if isSignedIn() &&
+                       isValidKeyHash(deviceHash) &&
+                       isValidDeviceHold(incoming()) &&
+                       incoming().keys().hasAll(['uid', 'electionId', 'holdUntil', 'active', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['uid', 'electionId', 'holdUntil', 'active', 'updatedAt']) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().active == true &&
+                       exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
+                       get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status == 'active' &&
+                       incoming().holdUntil == electionHoldUntil(get(/databases/$(database)/documents/elections/$(incoming().electionId)).data) &&
+                       existsAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)) &&
+                       getAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.deviceHash == deviceHash &&
+                       existsAfter(/databases/$(database)/documents/device_locks/$(incoming().electionId + '_' + deviceHash)) &&
+                       getAfter(/databases/$(database)/documents/device_locks/$(incoming().electionId + '_' + deviceHash)).data.uid == request.auth.uid;
+
+      // Update allows only:
+      // 1) Owning voter setting active=false (ending results early / marking expired), without altering holdUntil, uid, or electionId.
+      // 2) An atomic ballot-cast batch replacing an already inactive or server-expired hold for a different election.
+      allow update: if isSignedIn() &&
+                       isValidKeyHash(deviceHash) &&
+                       isValidDeviceHold(incoming()) && (
+                         (existing().uid == request.auth.uid &&
+                          existing().active == true &&
+                          incoming().active == false &&
+                          incoming().uid == existing().uid &&
+                          incoming().electionId == existing().electionId &&
+                          incoming().holdUntil == existing().holdUntil &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])) ||
+                         ((existing().active == false || request.time > existing().holdUntil) &&
+                          incoming().keys().hasAll(['uid', 'electionId', 'holdUntil', 'active', 'updatedAt']) &&
+                          incoming().keys().hasOnly(['uid', 'electionId', 'holdUntil', 'active', 'updatedAt']) &&
+                          incoming().uid == request.auth.uid &&
+                          incoming().active == true &&
+                          exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
+                          get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status == 'active' &&
+                          incoming().holdUntil == electionHoldUntil(get(/databases/$(database)/documents/elections/$(incoming().electionId)).data) &&
+                          !exists(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)) &&
+                          existsAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)) &&
+                          getAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.deviceHash == deviceHash &&
+                          existsAfter(/databases/$(database)/documents/device_locks/$(incoming().electionId + '_' + deviceHash)) &&
+                          getAfter(/databases/$(database)/documents/device_locks/$(incoming().electionId + '_' + deviceHash)).data.uid == request.auth.uid)
+                       );
+
+      // Clients may never delete a hold; admins may delete during lock reset, clear-all, or election deletion.
+      allow delete: if isAdmin() && isValidKeyHash(deviceHash);
     }
 
     match /ballot_submissions/{ballotId} {

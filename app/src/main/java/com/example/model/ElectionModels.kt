@@ -111,6 +111,29 @@ data class BallotSubmissionDoc(
     @ServerTimestamp val submittedAt: Timestamp? = null
 )
 
+@Keep
+@IgnoreExtraProperties
+data class DeviceHoldDoc(
+    @DocumentId val deviceHash: String = "",
+    val uid: String = "",
+    val electionId: String = "",
+    val holdUntil: Timestamp? = null,
+    val active: Boolean = false,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+sealed interface DeviceHoldStatus {
+    data object Clear : DeviceHoldStatus
+    data class OwnedActive(
+        val electionId: String,
+        val holdUntil: Timestamp?
+    ) : DeviceHoldStatus
+    data class BlockedByOther(
+        val electionId: String,
+        val message: String
+    ) : DeviceHoldStatus
+}
+
 // --- Domain & UI Presentation Models ---
 
 data class BotoWeights(

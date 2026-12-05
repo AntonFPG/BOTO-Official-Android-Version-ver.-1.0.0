@@ -73,6 +73,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.ui.VoterUiState
@@ -92,9 +94,11 @@ fun AuthScreen(
     state: VoterUiState,
     onManualKeyChanged: (String) -> Unit,
     onSubmitVoterKey: (key: String, source: String) -> Unit,
+    onVerifyDeviceHold: () -> Unit,
     onSignOutGoogle: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -109,8 +113,22 @@ fun AuthScreen(
         hasCameraPermission = granted
     }
 
-    LaunchedEffect(Unit) {
-        if (!hasCameraPermission && !permissionRequested) {
+    // Re-verify server device hold whenever returning to the scanner screen
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                onVerifyDeviceHold()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Never request camera permission until the server device hold check has passed
+    LaunchedEffect(state.isDeviceHoldVerifiedClear) {
+        if (state.isDeviceHoldVerifiedClear && !hasCameraPermission && !permissionRequested) {
             permissionRequested = true
             permissionLauncher.launch(Manifest.permission.CAMERA)
         }
@@ -219,7 +237,28 @@ fun AuthScreen(
                     color = ScannerBackdrop,
                     border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
                 ) {
-                    if (hasCameraPermission) {
+                    if (!state.isDeviceHoldVerifiedClear) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(BotoSpacing.Large),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(
+                                BotoSpacing.Medium,
+                                Alignment.CenterVertically
+                            )
+                        ) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                color = ScannerOverlayInk
+                            )
+                            Text(
+                                text = stringResource(R.string.session_verifying),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ScannerOverlayInk.copy(alpha = 0.9f),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    } else if (hasCameraPermission) {
                         QrScannerViewport(
                             isBusy = state.isAuthenticating,
                             authError = state.authError,
@@ -323,7 +362,7 @@ fun AuthScreen(
                                 Icon(imageVector = Icons.Outlined.Key, contentDescription = null)
                             },
                             singleLine = true,
-                            enabled = !state.isAuthenticating,
+                            enabled = !state.isAuthenticating && state.isDeviceHoldVerifiedClear,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(
                                 fontFamily = MonoFontFamily,
                                 fontWeight = FontWeight.Medium
@@ -347,7 +386,9 @@ fun AuthScreen(
                         BotoPrimaryButton(
                             text = stringResource(R.string.auth_verify_button),
                             onClick = { onSubmitVoterKey(state.manualKeyInput, "manual") },
-                            enabled = !state.isAuthenticating && state.manualKeyInput.isNotBlank(),
+                            enabled = !state.isAuthenticating &&
+                                state.isDeviceHoldVerifiedClear &&
+                                state.manualKeyInput.isNotBlank(),
                             isLoading = state.isAuthenticating,
                             loadingText = stringResource(R.string.auth_verifying),
                             modifier = Modifier
