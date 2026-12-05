@@ -60,7 +60,9 @@ data class VoterUiState(
     val isLoadingResults: Boolean = false,
     val resultsError: String? = null,
     val officialResults: OfficialResultsResponse? = null,
-    val expandedBreakdownPositions: Set<String> = emptySet()
+    val expandedBreakdownPositions: Set<String> = emptySet(),
+    val showLogoutDialog: Boolean = false,
+    val showEndResultsConfirmation: Boolean = false
 )
 
 class VoterViewModel(
@@ -93,7 +95,9 @@ class VoterViewModel(
                             isCountdownUrgent = remaining in 1L..300_000L
                         )
                     }
-                    if (remaining <= 0L &&
+                    if (remaining <= 0L && state.destination == VoterDestination.RESULTS) {
+                        endResultsEarly()
+                    } else if (remaining <= 0L &&
                         state.destination == VoterDestination.RESULTS &&
                         state.officialResults?.unlocked == false &&
                         !state.isLoadingResults
@@ -534,6 +538,34 @@ class VoterViewModel(
                     }
                 }
             )
+        }
+    }
+
+    fun setShowLogoutDialog(show: Boolean) {
+        _uiState.update { it.copy(showLogoutDialog = show) }
+    }
+
+    fun setShowEndResultsConfirmation(show: Boolean) {
+        _uiState.update { it.copy(showEndResultsConfirmation = show, showLogoutDialog = false) }
+    }
+
+    fun endResultsEarly() {
+        val electionId = _uiState.value.election?.id
+        viewModelScope.launch {
+            if (!electionId.isNullOrBlank()) {
+                repository.endResultsEarly(electionId)
+            }
+            _uiState.update {
+                it.copy(
+                    showLogoutDialog = false,
+                    showEndResultsConfirmation = false,
+                    destination = VoterDestination.AUTH,
+                    keyHash = null,
+                    voterStatus = null,
+                    election = null,
+                    officialResults = null
+                )
+            }
         }
     }
 

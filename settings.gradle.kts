@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "BOTO Vote"
+rootProject.name = "BOTO"
 
 include(":app")

@@ -38,6 +38,7 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
   const [description, setDescription] = useState("");
   const [startsAt, setStartsAt] = useState(toLocalDatetimeInput(inFiveMinutes));
   const [endsAt, setEndsAt] = useState(toLocalDatetimeInput(tomorrow));
+  const [resultsWindowMinutes, setResultsWindowMinutes] = useState("1440");
   const [cloneFromId, setCloneFromId] = useState("");
 
   const [weights, setWeights] = useState({ ...DEFAULT_BOTO_WEIGHTS });
@@ -83,6 +84,7 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
         weightPss: weights.pss,
         weightWcs: weights.wcs,
         weightWri: weights.wri,
+        resultsWindowMinutes: Number(resultsWindowMinutes) || 1440,
         createdBy: currentUser.uid,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -220,6 +222,22 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-blue-800 focus:outline-none"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">
+                  Results Visible For (Minutes)
+                </label>
+                <input
+                  type="number"
+                  min="10"
+                  max="525600"
+                  required
+                  value={resultsWindowMinutes}
+                  onChange={(e) => setResultsWindowMinutes(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-blue-800 focus:outline-none"
+                />
+                <p className="mt-1 text-xs text-slate-500">Duration results remain accessible to voters after unlock (default 1440 = 24 hours).</p>
               </div>
 
               {existingElections.length > 0 && (

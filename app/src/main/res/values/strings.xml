@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">BOTO Vote</string>
+    <string name="app_name">BOTO</string>
 
     <!-- Screen 0: Google Sign-In Gate -->
-    <string name="google_gate_title">Sign in to BOTO Vote</string>
+    <string name="google_gate_title">Sign in to BOTO</string>
     <string name="google_gate_subtitle">Verify your Google account once to protect ballot integrity, then scan your election QR pass.</string>
     <string name="google_sign_in_button">Sign in with Google</string>
     <string name="google_sign_in_privacy">Your Google UID prevents duplicate ballot submissions while keeping your ranked candidate choices secret.</string>

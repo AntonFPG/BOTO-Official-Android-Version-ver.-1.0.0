@@ -118,6 +118,7 @@ export function App() {
         weight_pss: Number(data.weightPss ?? 0.25),
         weight_wcs: Number(data.weightWcs ?? 0.1),
         weight_wri: Number(data.weightWri ?? 0.2),
+        results_window_minutes: Number(data.resultsWindowMinutes ?? 1440),
         created_by: String(data.createdBy ?? ""),
         created_at: toIso(data.createdAt),
       };

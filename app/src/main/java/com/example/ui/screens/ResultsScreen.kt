@@ -76,10 +76,59 @@ fun ResultsScreen(
     state: VoterUiState,
     onRefreshResults: () -> Unit,
     onTogglePositionBreakdown: (String) -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onShowLogoutDialog: (Boolean) -> Unit,
+    onShowEndResultsConfirmation: (Boolean) -> Unit,
+    onEndResultsEarly: () -> Unit
 ) {
     val results = state.officialResults
     val isUnlocked = results?.unlocked == true
+
+    if (state.showLogoutDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { onShowLogoutDialog(false) },
+            title = { Text("Log Out or End Results") },
+            text = { Text("Your results will close in ${state.countdownText.ifBlank { "moment" }}. Log out now, or end your results view if you're done checking.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    onShowLogoutDialog(false)
+                    onSignOut()
+                }) {
+                    Text("Log Out")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.TextButton(onClick = { onShowLogoutDialog(false) }) {
+                        Text("Cancel")
+                    }
+                    androidx.compose.material3.TextButton(onClick = { onShowEndResultsConfirmation(true) }) {
+                        Text("I'm Done - End Results")
+                    }
+                }
+            }
+        )
+    }
+
+    if (state.showEndResultsConfirmation) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { onShowEndResultsConfirmation(false) },
+            title = { Text("End Results View?") },
+            text = { Text("You won't be able to view this receipt again. Are you sure you want to end results for this election?") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    onEndResultsEarly()
+                }) {
+                    Text("Confirm - End Results")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { onShowEndResultsConfirmation(false) }) {
+                    Text("Back")
+                }
+            }
+        )
+    }
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -116,19 +165,7 @@ fun ResultsScreen(
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
-                            onClick = onRefreshResults,
-                            enabled = !state.isLoadingResults,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("refresh_results_icon_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = stringResource(R.string.results_refresh)
-                            )
-                        }
-                        IconButton(
-                            onClick = onSignOut,
+                            onClick = { onShowLogoutDialog(true) },
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("switch_voter_button")

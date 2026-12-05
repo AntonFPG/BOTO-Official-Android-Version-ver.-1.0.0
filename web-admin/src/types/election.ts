@@ -21,6 +21,7 @@ export interface Election {
   weight_pss: number;
   weight_wcs: number;
   weight_wri: number;
+  results_window_minutes: number;
   created_by: string;
   created_at: string;
 }

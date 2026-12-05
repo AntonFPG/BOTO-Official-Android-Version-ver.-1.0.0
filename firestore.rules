@@ -146,6 +146,7 @@ service cloud.firestore {
              (!('resetPending' in data) || data.resetPending == null || data.resetPending is bool) &&
              (!('bindingResetAt' in data) || data.bindingResetAt == null || data.bindingResetAt is timestamp) &&
              (!('bindingResetBy' in data) || data.bindingResetBy == null || (data.bindingResetBy is string && data.bindingResetBy.size() >= 1 && data.bindingResetBy.size() <= 128)) &&
+             (!('resultsEndedAt' in data) || data.resultsEndedAt == null || data.resultsEndedAt is timestamp) &&
              isRecentServerTimestamp(data.createdAt);
     }
 
@@ -442,7 +443,7 @@ service cloud.firestore {
       allow get: if isValidCompositeId(claimId) && (
                     isAdmin() ||
                     (isSignedIn() && (
-                      (resource != null && existing().uid == request.auth.uid && claimId == existing().electionId + '_' + request.auth.uid) ||
+                      (resource != null && existing().uid == request.auth.uid && claimId == existing().electionId + '_' + request.auth.uid && (!('resultsEndedAt' in existing()) || existing().resultsEndedAt == null)) ||
                       (resource == null && claimId.size() > request.auth.uid.size() + 1 && claimId[claimId.size() - request.auth.uid.size() - 1 : claimId.size()] == '_' + request.auth.uid)
                     ))
                   );
@@ -495,7 +496,16 @@ service cloud.firestore {
                           getAfter(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash)).data.uid == request.auth.uid &&
                           getAfter(/databases/$(database)/documents/voter_keys/$(existing().keyHash)).data.status == 'voted' &&
                           getAfter(/databases/$(database)/documents/voter_keys/$(existing().keyHash)).data.deviceHash == incoming().deviceHash &&
-                          getAfter(/databases/$(database)/documents/voter_keys/$(existing().keyHash)).data.resetPending == false)
+                          getAfter(/databases/$(database)/documents/voter_keys/$(existing().keyHash)).data.resetPending == false) ||
+                         // Voter ending results early
+                         (existing().uid == request.auth.uid &&
+                          (!('resultsEndedAt' in existing()) || existing().resultsEndedAt == null) &&
+                          incoming().resultsEndedAt == request.time &&
+                          incoming().deviceHash == existing().deviceHash &&
+                          (!('resetPending' in existing()) || incoming().resetPending == existing().resetPending) &&
+                          (!('bindingResetAt' in existing()) || incoming().bindingResetAt == existing().bindingResetAt) &&
+                          (!('bindingResetBy' in existing()) || incoming().bindingResetBy == existing().bindingResetBy) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['resultsEndedAt']))
                        );
 
       allow delete: if false;
@@ -581,7 +591,7 @@ service cloud.firestore {
                        (
                          (isAdmin() && incoming().actorType == 'admin') ||
                          (incoming().actorType == 'voter' &&
-                          incoming().eventType in ['VOTER_KEY_SCANNED', 'BALLOT_CAST', 'ANOMALY_BLOCKED', 'device_rebound_after_reset'])
+                          incoming().eventType in ['VOTER_KEY_SCANNED', 'BALLOT_CAST', 'ANOMALY_BLOCKED', 'device_rebound_after_reset', 'results_ended_early'])
                        );
 
       allow update, delete: if false;

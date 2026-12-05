@@ -123,7 +123,10 @@ fun BotoNavHost(
                 state = state,
                 onRefreshResults = viewModel::refreshResults,
                 onTogglePositionBreakdown = viewModel::togglePositionBreakdown,
-                onSignOut = handleSignOut
+                onSignOut = handleSignOut,
+                onShowLogoutDialog = viewModel::setShowLogoutDialog,
+                onShowEndResultsConfirmation = viewModel::setShowEndResultsConfirmation,
+                onEndResultsEarly = viewModel::endResultsEarly
             )
         }
         composable(ROUTE_LOCKED) {

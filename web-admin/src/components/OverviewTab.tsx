@@ -45,6 +45,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
   const [editingSchedule, setEditingSchedule] = useState(false);
   const [startsAt, setStartsAt] = useState("");
   const [endsAt, setEndsAt] = useState("");
+  const [resultsWindowMinutes, setResultsWindowMinutes] = useState("1440");
   const [feedback, setFeedback] = useState<string | null>(null);
 
   if (!election) {
@@ -152,6 +153,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     };
     setStartsAt(toLocal(election.starts_at));
     setEndsAt(toLocal(election.ends_at));
+    setResultsWindowMinutes(String(election.results_window_minutes ?? 1440));
     setEditingSchedule(true);
   };
 
@@ -164,19 +166,22 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       setFeedback("End time must be strictly after start time.");
       return;
     }
+    const winMin = Number(resultsWindowMinutes) || 1440;
     setUpdatingStatus(true);
     try {
       await updateDoc(doc(db, "elections", election.id), {
         startsAt: Timestamp.fromDate(sDate),
         endsAt: Timestamp.fromDate(eDate),
+        resultsWindowMinutes: winMin,
         updatedAt: serverTimestamp(),
       });
       await logAdminEvent(election.id, "ELECTION_SCHEDULE_UPDATED", {
         startsAt: sDate.toISOString(),
         endsAt: eDate.toISOString(),
+        resultsWindowMinutes: winMin,
       });
       setEditingSchedule(false);
-      setFeedback("Election time window updated.");
+      setFeedback("Election schedule and results window updated.");
       onRefresh();
     } catch (err) {
       setFeedback(err instanceof Error ? err.message : "Failed to update schedule.");
@@ -275,7 +280,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       {editingSchedule && (
         <form
           onSubmit={saveSchedule}
-          className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-3 sm:items-end"
+          className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-4 sm:items-end"
         >
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">Voting Opens</label>
@@ -294,6 +299,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               type="datetime-local"
               value={endsAt}
               onChange={(e) => setEndsAt(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              Results Visible (Minutes)
+            </label>
+            <input
+              type="number"
+              min="10"
+              max="525600"
+              value={resultsWindowMinutes}
+              onChange={(e) => setResultsWindowMinutes(e.target.value)}
               className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
             />
           </div>

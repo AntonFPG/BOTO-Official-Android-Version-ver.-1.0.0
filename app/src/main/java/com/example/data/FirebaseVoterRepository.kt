@@ -844,6 +844,34 @@ class FirebaseVoterRepository(
         }
     }
 
+    suspend fun endResultsEarly(electionId: String): Result<Unit> {
+        val uid = requireUserId()
+        val claimId = "${electionId}_$uid"
+        val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+        return try {
+            db.runBatch { batch ->
+                batch.update(
+                    db.collection("vote_claims").document(claimId),
+                    mapOf("resultsEndedAt" to FieldValue.serverTimestamp())
+                )
+                batch.set(
+                    db.collection("audit_logs").document(logId),
+                    mapOf(
+                        "electionId" to electionId,
+                        "actorType" to "voter",
+                        "actorUid" to uid,
+                        "eventType" to "results_ended_early",
+                        "details" to mapOf("electionId" to electionId),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.await()
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun fetchOfficialResults(electionId: String): Result<OfficialResultsResponse> {
         val path = "elections/$electionId"
         return try {

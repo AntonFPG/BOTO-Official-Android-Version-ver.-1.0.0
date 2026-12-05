@@ -22,6 +22,7 @@ data class ElectionDoc(
     val weightPss: Double = 0.25,
     val weightWcs: Double = 0.10,
     val weightWri: Double = 0.20,
+    val resultsWindowMinutes: Long = 1440L,
     val createdBy: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -153,6 +154,7 @@ data class ElectionInfo(
     val startsAt: String = "",
     val endsAt: String = "",
     val endsAtTimestamp: Timestamp? = null,
+    val resultsWindowMinutes: Long = 1440L,
     val resultsUnlocked: Boolean = false,
     val weights: BotoWeights = BotoWeights()
 )
@@ -165,7 +167,8 @@ data class VoterStatusInfo(
     val votedAt: String? = null,
     val receiptCode: String? = null,
     val deviceHash: String? = null,
-    val resetPending: Boolean = false
+    val resetPending: Boolean = false,
+    val resultsEndedAt: String? = null
 )
 
 data class BoothContextResponse(
