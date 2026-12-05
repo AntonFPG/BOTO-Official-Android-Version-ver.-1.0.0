@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   ListChecks,
   KeyRound,
+  Lock,
   BarChart3,
   Plus,
   LogOut,
@@ -34,12 +35,14 @@ import { OverviewTab } from "./components/OverviewTab";
 import { BallotSetupTab } from "./components/BallotSetupTab";
 import { VoterKeysTab } from "./components/VoterKeysTab";
 import { ResultsAndAuditTab } from "./components/ResultsAndAuditTab";
+import { DeviceLocksTab } from "./components/DeviceLocksTab";
 import type {
   AdminOverviewResponse,
   AuditLogEntry,
   BallotSubmissionEntry,
   BallotSubmissionRecord,
   Candidate,
+  DeviceLockRecord,
   Election,
   ElectionStatus,
   OfficialResultsResponse,
@@ -49,7 +52,7 @@ import type {
   VoterKeyStatus,
 } from "./types/election";
 
-type TabId = "overview" | "ballot" | "keys" | "results";
+type TabId = "overview" | "ballot" | "keys" | "locks" | "results";
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -70,9 +73,11 @@ export function App() {
   const [positions, setPositions] = useState<Position[]>([]);
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [voterKeys, setVoterKeys] = useState<VoterKeyRecord[]>([]);
+  const [deviceLocks, setDeviceLocks] = useState<DeviceLockRecord[]>([]);
   const [results, setResults] = useState<OfficialResultsResponse | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [loadingData, setLoadingData] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!auth) {
@@ -135,14 +140,17 @@ export function App() {
         setPositions([]);
         setCandidates([]);
         setVoterKeys([]);
+        setDeviceLocks([]);
         setResults(null);
         setAuditLogs([]);
+        setDataError(null);
         return;
       }
 
       setLoadingData(true);
+      setDataError(null);
       try {
-        const [teamsSnap, positionsSnap, candidatesSnap, keysSnap, ballotsSnap, logsSnap] =
+        const [teamsSnap, positionsSnap, candidatesSnap, keysSnap, locksSnap, ballotsSnap, logsSnap] =
           await Promise.all([
             getDocs(collection(db, "elections", selectedElectionId, "teams")),
             getDocs(collection(db, "elections", selectedElectionId, "positions")),
@@ -150,6 +158,12 @@ export function App() {
             getDocs(
               query(
                 collection(db, "voter_keys"),
+                where("electionId", "==", selectedElectionId),
+              ),
+            ),
+            getDocs(
+              query(
+                collection(db, "device_locks"),
                 where("electionId", "==", selectedElectionId),
               ),
             ),
@@ -221,14 +235,33 @@ export function App() {
               key_prefix: String(x.keyPrefix ?? ""),
               label_or_group: String(x.labelOrGroup ?? "General"),
               status: (x.status ?? "unused") as VoterKeyStatus,
+              scanned_by_uid: x.scannedByUid ? String(x.scannedByUid) : null,
               scanned_at: x.scannedAt ? toIso(x.scannedAt) : null,
               voted_at: x.votedAt ? toIso(x.votedAt) : null,
               receipt_code: x.receiptCode ? String(x.receiptCode) : null,
+              device_hash: x.deviceHash ? String(x.deviceHash) : null,
+              reset_pending: Boolean(x.resetPending),
+              binding_reset_at: x.bindingResetAt ? toIso(x.bindingResetAt) : null,
+              binding_reset_by: x.bindingResetBy ? String(x.bindingResetBy) : null,
+              voter_email: x.voterEmail ? String(x.voterEmail) : null,
+              voter_name: x.voterName ? String(x.voterName) : null,
               revoked_reason: x.revokedReason ? String(x.revokedReason) : null,
               created_at: toIso(x.createdAt),
             };
           })
           .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+        const loadedLocks: DeviceLockRecord[] = locksSnap.docs.map((d) => {
+          const x = d.data();
+          return {
+            id: d.id,
+            election_id: String(x.electionId ?? selectedElectionId),
+            uid: String(x.uid ?? ""),
+            key_hash: String(x.keyHash ?? ""),
+            device_hash: String(x.deviceHash ?? ""),
+            created_at: toIso(x.createdAt),
+          };
+        });
 
         const loadedBallots: BallotSubmissionRecord[] = ballotsSnap.docs.map((d) => {
           const x = d.data();
@@ -259,6 +292,7 @@ export function App() {
         setPositions(loadedPositions);
         setCandidates(loadedCandidates);
         setVoterKeys(loadedKeys);
+        setDeviceLocks(loadedLocks);
         setAuditLogs(loadedLogs);
         setOverview(
           buildAdminOverview(
@@ -279,6 +313,10 @@ export function App() {
             loadedKeys,
             loadedBallots,
           ),
+        );
+      } catch (err) {
+        setDataError(
+          err instanceof Error ? err.message : "Unable to load election data from Firestore.",
         );
       } finally {
         setLoadingData(false);
@@ -472,6 +510,7 @@ export function App() {
               ["overview", "Overview", LayoutDashboard],
               ["ballot", "Ballot Setup", ListChecks],
               ["keys", "Voter Keys & QR", KeyRound],
+              ["locks", "Device Locks", Lock],
               ["results", "Results & Audit", BarChart3],
             ] as const
           ).map(([id, label, Icon]) => {
@@ -519,6 +558,19 @@ export function App() {
           <VoterKeysTab
             election={currentElection}
             voterKeys={voterKeys}
+            onRefresh={handleRefreshAll}
+          />
+        )}
+
+        {activeTab === "locks" && (
+          <DeviceLocksTab
+            elections={elections}
+            election={currentElection}
+            onSelectElection={setSelectedElectionId}
+            voterKeys={voterKeys}
+            deviceLocks={deviceLocks}
+            loading={loadingData}
+            loadError={dataError}
             onRefresh={handleRefreshAll}
           />
         )}

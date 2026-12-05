@@ -129,6 +129,11 @@ service cloud.firestore {
              (!('receiptCode' in data) || data.receiptCode == null || (data.receiptCode is string && data.receiptCode.size() >= 6 && data.receiptCode.size() <= 32)) &&
              (!('deviceHash' in data) || data.deviceHash == null || isValidKeyHash(data.deviceHash)) &&
              (!('revokedReason' in data) || data.revokedReason == null || (data.revokedReason is string && data.revokedReason.size() <= 200)) &&
+             (!('resetPending' in data) || data.resetPending == null || data.resetPending is bool) &&
+             (!('bindingResetAt' in data) || data.bindingResetAt == null || data.bindingResetAt is timestamp) &&
+             (!('bindingResetBy' in data) || data.bindingResetBy == null || (data.bindingResetBy is string && data.bindingResetBy.size() >= 1 && data.bindingResetBy.size() <= 128)) &&
+             (!('voterEmail' in data) || data.voterEmail == null || (data.voterEmail is string && data.voterEmail.size() <= 200)) &&
+             (!('voterName' in data) || data.voterName == null || (data.voterName is string && data.voterName.size() <= 200)) &&
              isRecentServerTimestamp(data.createdAt) &&
              isRecentServerTimestamp(data.updatedAt);
     }
@@ -362,7 +367,7 @@ service cloud.firestore {
                           incoming().scannedByUid == request.auth.uid &&
                           isValidKeyHash(incoming().deviceHash) &&
                           isRecentServerTimestamp(incoming().scannedAt) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'scannedAt', 'deviceHash', 'updatedAt']) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'scannedAt', 'deviceHash', 'voterEmail', 'voterName', 'updatedAt']) &&
                           get(/databases/$(database)/documents/elections/$(existing().electionId)).data.status == 'active' &&
                           !exists(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + request.auth.uid)) &&
                           !exists(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash))) ||
@@ -374,7 +379,7 @@ service cloud.firestore {
                           isValidKeyHash(incoming().deviceHash) &&
                           isRecentServerTimestamp(incoming().votedAt) &&
                           incoming().receiptCode is string &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'votedAt', 'receiptCode', 'deviceHash', 'updatedAt']) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'votedAt', 'receiptCode', 'deviceHash', 'voterEmail', 'voterName', 'updatedAt']) &&
                           !exists(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash)) &&
                           getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + request.auth.uid)).data.keyHash == keyHash &&
                           getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + request.auth.uid)).data.deviceHash == incoming().deviceHash &&
@@ -418,8 +423,8 @@ service cloud.firestore {
     }
 
     match /device_locks/{lockId} {
-      // Single-doc get requires knowing both electionId and the 256-bit SHA-256 deviceHash.
-      allow get: if isSignedIn() && isValidCompositeId(lockId);
+      // Single-doc get allowed for admins and signed-in clients checking lock ownership.
+      allow get: if isAdmin() || (isSignedIn() && isValidCompositeId(lockId));
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
 
       allow create: if isSignedIn() &&

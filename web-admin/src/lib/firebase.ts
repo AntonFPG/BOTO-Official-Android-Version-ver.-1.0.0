@@ -10,6 +10,7 @@ import {
   setDoc,
   type Firestore,
 } from "firebase/firestore";
+import { getFunctions, httpsCallable, type Functions } from "firebase/functions";
 
 const apiKey = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined;
 const authDomain =
@@ -32,6 +33,7 @@ export const isFirebaseConfigured = Boolean(
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
+let functions: Functions | null = null;
 
 if (isFirebaseConfigured) {
   app = initializeApp({
@@ -42,10 +44,38 @@ if (isFirebaseConfigured) {
   });
   auth = getAuth(app);
   db = getFirestore(app, databaseId);
+  functions = getFunctions(app, "us-central1");
 }
 
 export const googleProvider = new GoogleAuthProvider();
-export { auth, db };
+export { auth, db, functions };
+
+export interface ResetDeviceBindingResponse {
+  ok: boolean;
+  status: "reset" | "already_reset";
+  alreadyReset: boolean;
+  message: string;
+  electionId: string;
+  voterUid: string;
+  oldDeviceHashPrefix: string | null;
+  bindingResetAt: string;
+}
+
+export async function callResetDeviceBinding(payload: {
+  electionId: string;
+  voterUid: string;
+  reason: string;
+}): Promise<ResetDeviceBindingResponse> {
+  if (!functions) {
+    throw new Error("Firebase Functions is not configured.");
+  }
+  const fn = httpsCallable<typeof payload, ResetDeviceBindingResponse>(
+    functions,
+    "resetDeviceBinding",
+  );
+  const result = await fn(payload);
+  return result.data;
+}
 
 export function toIso(val: unknown): string {
   if (val instanceof Timestamp) {

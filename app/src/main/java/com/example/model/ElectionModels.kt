@@ -84,6 +84,9 @@ data class VoterKeyDoc(
     val votedAt: Timestamp? = null,
     val receiptCode: String? = null,
     val deviceHash: String? = null,
+    val resetPending: Boolean = false,
+    val voterEmail: String? = null,
+    val voterName: String? = null,
     val revokedReason: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -161,7 +164,8 @@ data class VoterStatusInfo(
     val status: String = "unused",
     val votedAt: String? = null,
     val receiptCode: String? = null,
-    val deviceHash: String? = null
+    val deviceHash: String? = null,
+    val resetPending: Boolean = false
 )
 
 data class BoothContextResponse(

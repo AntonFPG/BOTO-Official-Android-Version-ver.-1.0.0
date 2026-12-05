@@ -61,10 +61,26 @@ export interface VoterKeyRecord {
   key_prefix: string;
   label_or_group: string;
   status: VoterKeyStatus;
+  scanned_by_uid: string | null;
   scanned_at: string | null;
   voted_at: string | null;
   receipt_code: string | null;
+  device_hash: string | null;
+  reset_pending: boolean;
+  binding_reset_at: string | null;
+  binding_reset_by: string | null;
+  voter_email: string | null;
+  voter_name: string | null;
   revoked_reason: string | null;
+  created_at: string;
+}
+
+export interface DeviceLockRecord {
+  id: string;
+  election_id: string;
+  uid: string;
+  key_hash: string;
+  device_hash: string;
   created_at: string;
 }
 

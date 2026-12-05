@@ -310,6 +310,27 @@
           "type": "string",
           "description": "SHA-256 hash of the bound device identifier recorded with the voter session."
         },
+        "resetPending": {
+          "type": "boolean",
+          "description": "True after an admin removes a voter's device lock until the next device rebinds."
+        },
+        "bindingResetAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the most recent admin device lock reset."
+        },
+        "bindingResetBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator who removed the device lock."
+        },
+        "voterEmail": {
+          "type": "string",
+          "description": "Optional Google account email of the voter who claimed this key."
+        },
+        "voterName": {
+          "type": "string",
+          "description": "Optional Google display name of the voter who claimed this key."
+        },
         "revokedReason": {
           "type": "string",
           "description": "Optional admin revocation reason."
@@ -353,7 +374,20 @@
         },
         "deviceHash": {
           "type": "string",
-          "description": "SHA-256 hash of the device identifier used to cast the ballot."
+          "description": "SHA-256 hash of the device identifier used to cast the ballot (nullable during pending reset)."
+        },
+        "resetPending": {
+          "type": "boolean",
+          "description": "True when device lock was reset by an admin and awaiting rebind."
+        },
+        "bindingResetAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the most recent admin device lock reset."
+        },
+        "bindingResetBy": {
+          "type": "string",
+          "description": "Administrator UID who reset the device lock."
         },
         "createdAt": {
           "type": "string",
