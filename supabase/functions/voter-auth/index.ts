@@ -53,8 +53,19 @@ Deno.serve(async (req) => {
   try {
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const jwtSecret = Deno.env.get("SUPABASE_JWT_SECRET")!;
+    const jwtSecret = Deno.env.get("BOTO_JWT_SECRET") ?? Deno.env.get("SUPABASE_JWT_SECRET") ?? "";
     const keyPepper = Deno.env.get("BOTO_KEY_PEPPER") ?? "";
+
+    if (!jwtSecret) {
+      return new Response(
+        JSON.stringify({
+          ok: false,
+          code: "MISSING_JWT_SECRET",
+          message: "Set BOTO_JWT_SECRET in Supabase Edge Function Secrets (copy Legacy JWT Secret from Project Settings -> JWT Keys).",
+        }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
 
     const body = await req.json();
     const rawKey = typeof body?.voter_key === "string" ? body.voter_key : "";

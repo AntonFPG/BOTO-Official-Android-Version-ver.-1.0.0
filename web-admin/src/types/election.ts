@@ -16,12 +16,12 @@ export interface Election {
   status: ElectionStatus;
   starts_at: string;
   ends_at: string;
-  results_published_at: string | null;
   weight_mss: number;
   weight_cs: number;
   weight_pss: number;
   weight_wcs: number;
   weight_wri: number;
+  created_by: string;
   created_at: string;
 }
 
@@ -46,6 +46,7 @@ export interface Position {
 
 export interface Candidate {
   id: string;
+  election_id: string;
   position_id: string;
   team_id: string | null;
   full_name: string;
@@ -74,15 +75,26 @@ export interface IssuedVoterKey {
   label_or_group: string;
 }
 
+export interface BallotSubmissionEntry {
+  positionId: string;
+  abstain: boolean;
+  rankedCandidateIds: string[];
+}
+
+export interface BallotSubmissionRecord {
+  id: string;
+  electionId: string;
+  entries: BallotSubmissionEntry[];
+  submittedAt: string;
+}
+
 export interface AuditLogEntry {
-  id: number;
-  election_id: string | null;
+  id: string;
+  election_id: string;
   actor_type: string;
   actor_id: string;
   event_type: string;
   details_json: Record<string, unknown>;
-  prev_hash: string;
-  entry_hash: string;
   created_at: string;
 }
 

@@ -1,6 +1,15 @@
 import React, { useState } from "react";
+import {
+  Timestamp,
+  collection,
+  doc,
+  getDocs,
+  serverTimestamp,
+  setDoc,
+  writeBatch,
+} from "firebase/firestore";
 import { X, Calendar, Sliders, Copy, CheckCircle2 } from "lucide-react";
-import { supabase, logAdminEvent } from "../lib/supabase";
+import { auth, db, logAdminEvent, makeId } from "../lib/firebase";
 import { DEFAULT_BOTO_WEIGHTS } from "../lib/botoEngine";
 import type { Election } from "../types/election";
 
@@ -21,13 +30,13 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
   onCreated,
 }) => {
   const now = new Date();
-  const inOneHour = new Date(now.getTime() + 60 * 60 * 1000);
+  const inFiveMinutes = new Date(now.getTime() + 5 * 60 * 1000);
   const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
   const [step, setStep] = useState<1 | 2>(1);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [startsAt, setStartsAt] = useState(toLocalDatetimeInput(inOneHour));
+  const [startsAt, setStartsAt] = useState(toLocalDatetimeInput(inFiveMinutes));
   const [endsAt, setEndsAt] = useState(toLocalDatetimeInput(tomorrow));
   const [cloneFromId, setCloneFromId] = useState("");
 
@@ -41,14 +50,16 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
+    const database = db;
+    const currentUser = auth?.currentUser;
+    if (!database || !currentUser) return;
     if (!title.trim()) {
       setError("Please enter an election title.");
       return;
     }
-    const startIso = new Date(startsAt).toISOString();
-    const endIso = new Date(endsAt).toISOString();
-    if (new Date(endIso) <= new Date(startIso)) {
+    const startDate = new Date(startsAt);
+    const endDate = new Date(endsAt);
+    if (endDate <= startDate) {
       setError("End time must be after start time.");
       return;
     }
@@ -60,65 +71,70 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
     setSaving(true);
     setError(null);
     try {
-      const { data: created, error: insertErr } = await supabase
-        .from("elections")
-        .insert({
-          title: title.trim(),
-          description: description.trim(),
-          status: "draft",
-          starts_at: startIso,
-          ends_at: endIso,
-          weight_mss: weights.mss,
-          weight_cs: weights.cs,
-          weight_pss: weights.pss,
-          weight_wcs: weights.wcs,
-          weight_wri: weights.wri,
-        })
-        .select()
-        .single();
-
-      if (insertErr || !created) {
-        throw insertErr ?? new Error("Failed to create election.");
-      }
-
-      if (cloneFromId) {
-        const [{ data: srcTeams }, { data: srcPositions }] = await Promise.all([
-          supabase.from("teams").select("*").eq("election_id", cloneFromId),
-          supabase.from("positions").select("*").eq("election_id", cloneFromId),
-        ]);
-
-        if (srcTeams && srcTeams.length > 0) {
-          await supabase.from("teams").insert(
-            srcTeams.map((t) => ({
-              election_id: created.id,
-              name: t.name,
-              short_code: t.short_code,
-              color_hex: t.color_hex,
-              tagline: t.tagline,
-              sort_order: t.sort_order,
-            })),
-          );
-        }
-
-        if (srcPositions && srcPositions.length > 0) {
-          await supabase.from("positions").insert(
-            srcPositions.map((p) => ({
-              election_id: created.id,
-              title: p.title,
-              description: p.description,
-              max_winners: p.max_winners,
-              sort_order: p.sort_order,
-            })),
-          );
-        }
-      }
-
-      await logAdminEvent(created.id, "ELECTION_CREATED", {
-        title: created.title,
-        cloned_from: cloneFromId || null,
+      const electionId = makeId("elec");
+      await setDoc(doc(database, "elections", electionId), {
+        title: title.trim(),
+        description: description.trim(),
+        status: "draft",
+        startsAt: Timestamp.fromDate(startDate),
+        endsAt: Timestamp.fromDate(endDate),
+        weightMss: weights.mss,
+        weightCs: weights.cs,
+        weightPss: weights.pss,
+        weightWcs: weights.wcs,
+        weightWri: weights.wri,
+        createdBy: currentUser.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
 
-      onCreated(created.id);
+      if (cloneFromId) {
+        const [srcTeamsSnap, srcPosSnap] = await Promise.all([
+          getDocs(collection(database, "elections", cloneFromId, "teams")),
+          getDocs(collection(database, "elections", cloneFromId, "positions")),
+        ]);
+
+        const batch = writeBatch(database);
+        srcTeamsSnap.docs.forEach((tDoc) => {
+          const t = tDoc.data();
+          const newTeamId = makeId("team");
+          batch.set(doc(database, "elections", electionId, "teams", newTeamId), {
+            electionId,
+            electionStatus: "draft",
+            name: String(t.name ?? ""),
+            shortCode: String(t.shortCode ?? ""),
+            colorHex: String(t.colorHex ?? "#1E3A8A"),
+            tagline: String(t.tagline ?? ""),
+            sortOrder: Number(t.sortOrder ?? 0),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        });
+
+        srcPosSnap.docs.forEach((pDoc) => {
+          const p = pDoc.data();
+          const newPosId = makeId("pos");
+          batch.set(doc(database, "elections", electionId, "positions", newPosId), {
+            electionId,
+            electionStatus: "draft",
+            title: String(p.title ?? ""),
+            description: String(p.description ?? ""),
+            maxWinners: Number(p.maxWinners ?? 1),
+            sortOrder: Number(p.sortOrder ?? 0),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        });
+
+        await batch.commit();
+      }
+
+      await logAdminEvent(electionId, "ELECTION_CREATED", {
+        title: title.trim(),
+        clonedFrom: cloneFromId || null,
+      });
+
+      onCreated(electionId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create election.");
     } finally {

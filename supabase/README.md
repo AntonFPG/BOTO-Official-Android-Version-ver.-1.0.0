@@ -7,13 +7,13 @@ supabase db push
 ```
 
 ## 2. Deploy Edge Functions & Set Server Secrets
-Deploy both functions and set the optional pepper secret (Supabase automatically injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `SUPABASE_JWT_SECRET`):
+Deploy both functions and set `BOTO_JWT_SECRET` (copied from **Project Settings → JWT Keys → Legacy JWT Secret**) plus `BOTO_KEY_PEPPER` (Supabase automatically injects `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY`):
 ```bash
 supabase functions deploy voter-auth --no-verify-jwt
 supabase functions deploy provision-keys
-supabase secrets set BOTO_KEY_PEPPER="your-random-server-pepper"
+supabase secrets set BOTO_JWT_SECRET="your-project-jwt-secret" BOTO_KEY_PEPPER="your-random-server-pepper"
 ```
-> Note: `voter-auth` accepts unauthenticated QR/manual key requests (`--no-verify-jwt`) and issues a signed voter JWT on success.
+> Note: `voter-auth` accepts unauthenticated QR/manual key requests (`--no-verify-jwt`) and issues a signed voter JWT on success. You can also create and deploy both functions directly in **Supabase Dashboard → Edge Functions → Deploy a new function → Via Editor**.
 
 ## 3. Assign Admin Role Claim
 In Supabase SQL Editor, grant `app_metadata.role = 'admin'` to your administrator account created in Supabase Auth:

@@ -1,0 +1,443 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidKeyHash(hash) {
+      return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             'email' in request.auth.token &&
+             request.auth.token.email == 'anton.rbx.0922@gmail.com' &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        isBootstrappedAdmin()
+      );
+    }
+
+    function isRecentServerTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidAdminUser(data) {
+      return data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.role == 'admin' &&
+             isRecentServerTimestamp(data.createdAt);
+    }
+
+    function isValidWeight(w) {
+      return w is number && w >= 0 && w <= 1;
+    }
+
+    function isValidElection(data) {
+      return data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.status in ['draft', 'active', 'closed', 'archived'] &&
+             data.startsAt is timestamp &&
+             data.endsAt is timestamp &&
+             (data.status == 'closed' || data.endsAt > data.startsAt) &&
+             isValidWeight(data.weightMss) &&
+             isValidWeight(data.weightCs) &&
+             isValidWeight(data.weightPss) &&
+             isValidWeight(data.weightWcs) &&
+             isValidWeight(data.weightWri) &&
+             (data.weightMss + data.weightCs + data.weightPss + data.weightWcs + data.weightWri) >= 0.999 &&
+             (data.weightMss + data.weightCs + data.weightPss + data.weightWcs + data.weightWri) <= 1.001 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isRecentServerTimestamp(data.createdAt) &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
+    function isValidTeam(data, electionId) {
+      return data.electionId == electionId &&
+             data.electionStatus in ['draft', 'active', 'closed', 'archived'] &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.shortCode is string && data.shortCode.size() >= 1 && data.shortCode.size() <= 12 &&
+             data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 9 &&
+             data.tagline is string && data.tagline.size() <= 200 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             isRecentServerTimestamp(data.createdAt) &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
+    function isValidPosition(data, electionId) {
+      return data.electionId == electionId &&
+             data.electionStatus in ['draft', 'active', 'closed', 'archived'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() <= 500 &&
+             data.maxWinners is int && data.maxWinners >= 1 && data.maxWinners <= 10 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             isRecentServerTimestamp(data.createdAt) &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
+    function isValidCandidate(data, electionId) {
+      return data.electionId == electionId &&
+             data.electionStatus in ['draft', 'active', 'closed', 'archived'] &&
+             isValidId(data.positionId) &&
+             (!('teamId' in data) || data.teamId == null || isValidId(data.teamId)) &&
+             data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+             data.platformSummary is string && data.platformSummary.size() <= 500 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+             isRecentServerTimestamp(data.createdAt) &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
+    function isValidVoterKey(data) {
+      return isValidId(data.electionId) &&
+             data.keyPrefix is string && data.keyPrefix.size() >= 4 && data.keyPrefix.size() <= 16 &&
+             data.labelOrGroup is string && data.labelOrGroup.size() >= 1 && data.labelOrGroup.size() <= 80 &&
+             data.status in ['unused', 'scanned', 'voted', 'revoked'] &&
+             (!('scannedByUid' in data) || data.scannedByUid == null || (data.scannedByUid is string && data.scannedByUid.size() >= 1 && data.scannedByUid.size() <= 128)) &&
+             (!('scannedAt' in data) || data.scannedAt == null || isRecentServerTimestamp(data.scannedAt)) &&
+             (!('votedAt' in data) || data.votedAt == null || isRecentServerTimestamp(data.votedAt)) &&
+             (!('receiptCode' in data) || data.receiptCode == null || (data.receiptCode is string && data.receiptCode.size() >= 6 && data.receiptCode.size() <= 32)) &&
+             (!('revokedReason' in data) || data.revokedReason == null || (data.revokedReason is string && data.revokedReason.size() <= 200)) &&
+             isRecentServerTimestamp(data.createdAt) &&
+             isRecentServerTimestamp(data.updatedAt);
+    }
+
+    function isValidVoteClaim(data) {
+      return isValidId(data.electionId) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             isValidKeyHash(data.keyHash) &&
+             isRecentServerTimestamp(data.createdAt);
+    }
+
+    function isValidBallotSubmission(data) {
+      return isValidId(data.electionId) &&
+             data.unlocksAt is timestamp &&
+             data.entries is list && data.entries.size() >= 1 && data.entries.size() <= 25 &&
+             data.entries[0] is map &&
+             isValidId(data.entries[0].positionId) &&
+             data.entries[0].abstain is bool &&
+             data.entries[0].rankedCandidateIds is list &&
+             data.entries[0].rankedCandidateIds.size() <= 50 &&
+             isRecentServerTimestamp(data.submittedAt);
+    }
+
+    function isValidAuditLog(data) {
+      return isValidId(data.electionId) &&
+             data.actorType in ['admin', 'voter', 'system'] &&
+             data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
+             data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 64 &&
+             data.details is map &&
+             isRecentServerTimestamp(data.createdAt);
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isSignedIn() && request.auth.uid == uid));
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(uid) &&
+                       incoming().keys().hasAll(['email', 'role', 'createdAt']) &&
+                       incoming().keys().hasOnly(['email', 'role', 'createdAt']) &&
+                       isValidAdminUser(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    match /elections/{electionId} {
+      allow get: if isSignedIn() &&
+                    isValidId(electionId) &&
+                    (isAdmin() || (resource != null && existing().status in ['active', 'closed']));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status in ['active', 'closed']);
+
+      allow create: if isAdmin() &&
+                       isValidId(electionId) &&
+                       incoming().keys().hasAll([
+                         'title', 'description', 'status', 'startsAt', 'endsAt',
+                         'weightMss', 'weightCs', 'weightPss', 'weightWcs', 'weightWri',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'title', 'description', 'status', 'startsAt', 'endsAt',
+                         'weightMss', 'weightCs', 'weightPss', 'weightWcs', 'weightWri',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdBy == request.auth.uid &&
+                       isValidElection(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(electionId) &&
+                       isValidElection(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'description', 'status', 'startsAt', 'endsAt',
+                         'weightMss', 'weightCs', 'weightPss', 'weightWcs', 'weightWri',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(electionId) && existing().status == 'draft';
+
+      match /teams/{teamId} {
+        allow get: if isSignedIn() &&
+                      isValidId(electionId) &&
+                      isValidId(teamId) &&
+                      (isAdmin() || (resource != null && existing().electionStatus in ['active', 'closed']));
+        allow list: if isAdmin() ||
+                       (isSignedIn() &&
+                        resource.data.electionId == electionId &&
+                        resource.data.electionStatus in ['active', 'closed']);
+
+        allow create: if isAdmin() &&
+                         isValidId(electionId) &&
+                         isValidId(teamId) &&
+                         incoming().keys().hasAll([
+                           'electionId', 'electionStatus', 'name', 'shortCode',
+                           'colorHex', 'tagline', 'sortOrder', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'electionId', 'electionStatus', 'name', 'shortCode',
+                           'colorHex', 'tagline', 'sortOrder', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTeam(incoming(), electionId) &&
+                         exists(/databases/$(database)/documents/elections/$(electionId));
+
+        allow update: if isAdmin() &&
+                         isValidId(electionId) &&
+                         isValidId(teamId) &&
+                         isValidTeam(incoming(), electionId) &&
+                         incoming().electionId == existing().electionId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'electionStatus', 'name', 'shortCode', 'colorHex', 'tagline', 'sortOrder', 'updatedAt'
+                         ]);
+
+        allow delete: if isAdmin() && isValidId(electionId) && isValidId(teamId);
+      }
+
+      match /positions/{positionId} {
+        allow get: if isSignedIn() &&
+                      isValidId(electionId) &&
+                      isValidId(positionId) &&
+                      (isAdmin() || (resource != null && existing().electionStatus in ['active', 'closed']));
+        allow list: if isAdmin() ||
+                       (isSignedIn() &&
+                        resource.data.electionId == electionId &&
+                        resource.data.electionStatus in ['active', 'closed']);
+
+        allow create: if isAdmin() &&
+                         isValidId(electionId) &&
+                         isValidId(positionId) &&
+                         incoming().keys().hasAll([
+                           'electionId', 'electionStatus', 'title', 'description',
+                           'maxWinners', 'sortOrder', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'electionId', 'electionStatus', 'title', 'description',
+                           'maxWinners', 'sortOrder', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPosition(incoming(), electionId) &&
+                         exists(/databases/$(database)/documents/elections/$(electionId));
+
+        allow update: if isAdmin() &&
+                         isValidId(electionId) &&
+                         isValidId(positionId) &&
+                         isValidPosition(incoming(), electionId) &&
+                         incoming().electionId == existing().electionId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'electionStatus', 'title', 'description', 'maxWinners', 'sortOrder', 'updatedAt'
+                         ]);
+
+        allow delete: if isAdmin() && isValidId(electionId) && isValidId(positionId);
+      }
+
+      match /candidates/{candidateId} {
+        allow get: if isSignedIn() &&
+                      isValidId(electionId) &&
+                      isValidId(candidateId) &&
+                      (isAdmin() || (resource != null && existing().electionStatus in ['active', 'closed']));
+        allow list: if isAdmin() ||
+                       (isSignedIn() &&
+                        resource.data.electionId == electionId &&
+                        resource.data.electionStatus in ['active', 'closed']);
+
+        allow create: if isAdmin() &&
+                         isValidId(electionId) &&
+                         isValidId(candidateId) &&
+                         incoming().keys().hasAll([
+                           'electionId', 'electionStatus', 'positionId', 'fullName',
+                           'platformSummary', 'sortOrder', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'electionId', 'electionStatus', 'positionId', 'teamId', 'fullName',
+                           'platformSummary', 'sortOrder', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCandidate(incoming(), electionId) &&
+                         exists(/databases/$(database)/documents/elections/$(electionId)/positions/$(incoming().positionId));
+
+        allow update: if isAdmin() &&
+                         isValidId(electionId) &&
+                         isValidId(candidateId) &&
+                         isValidCandidate(incoming(), electionId) &&
+                         incoming().electionId == existing().electionId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'electionStatus', 'positionId', 'teamId', 'fullName', 'platformSummary', 'sortOrder', 'updatedAt'
+                         ]);
+
+        allow delete: if isAdmin() && isValidId(electionId) && isValidId(candidateId);
+      }
+    }
+
+    match /voter_keys/{keyHash} {
+      // Single-doc get requires possessing the 256-bit keyHash from QR/manual key.
+      allow get: if isSignedIn() && isValidKeyHash(keyHash);
+      // Queries must either be admin or strictly scoped to this voter's claimed UID.
+      allow list: if isAdmin() || (isSignedIn() && resource.data.scannedByUid == request.auth.uid);
+
+      allow create: if isAdmin() &&
+                       isValidKeyHash(keyHash) &&
+                       incoming().keys().hasAll([
+                         'electionId', 'keyPrefix', 'labelOrGroup', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'electionId', 'keyPrefix', 'labelOrGroup', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().status == 'unused' &&
+                       isValidVoterKey(incoming()) &&
+                       exists(/databases/$(database)/documents/elections/$(incoming().electionId));
+
+      allow update: if isSignedIn() && isValidKeyHash(keyHash) && isValidVoterKey(incoming()) &&
+                       incoming().electionId == existing().electionId &&
+                       incoming().keyPrefix == existing().keyPrefix &&
+                       incoming().labelOrGroup == existing().labelOrGroup &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Tier 1: Admin revoking an unvoted pass
+                         (isAdmin() &&
+                          existing().status in ['unused', 'scanned'] &&
+                          incoming().status == 'revoked' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedReason', 'updatedAt'])) ||
+                         // Tier 2A: Voter claiming an unused key when scanning
+                         (existing().status == 'unused' &&
+                          incoming().status == 'scanned' &&
+                          incoming().scannedByUid == request.auth.uid &&
+                          isRecentServerTimestamp(incoming().scannedAt) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'scannedAt', 'updatedAt']) &&
+                          get(/databases/$(database)/documents/elections/$(existing().electionId)).data.status == 'active') ||
+                         // Tier 2B: Atomic vote casting batch transition -> 'voted'
+                         (existing().status in ['unused', 'scanned'] &&
+                          (!('scannedByUid' in existing()) || existing().scannedByUid == null || existing().scannedByUid == request.auth.uid) &&
+                          incoming().status == 'voted' &&
+                          incoming().scannedByUid == request.auth.uid &&
+                          isRecentServerTimestamp(incoming().votedAt) &&
+                          incoming().receiptCode is string &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'votedAt', 'receiptCode', 'updatedAt']) &&
+                          getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + request.auth.uid)).data.keyHash == keyHash &&
+                          existsAfter(/databases/$(database)/documents/ballot_submissions/$(existing().electionId + '_' + request.auth.uid)))
+                       );
+
+      allow delete: if false;
+    }
+
+    match /vote_claims/{claimId} {
+      allow get: if isValidId(claimId) && (
+                    isAdmin() ||
+                    (isSignedIn() && (
+                      (resource != null && existing().uid == request.auth.uid && claimId == existing().electionId + '_' + request.auth.uid) ||
+                      (resource == null && claimId.size() > request.auth.uid.size() + 1 && claimId[claimId.size() - request.auth.uid.size() - 1 : claimId.size()] == '_' + request.auth.uid)
+                    ))
+                  );
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(claimId) &&
+                       isValidVoteClaim(incoming()) &&
+                       claimId == incoming().electionId + '_' + request.auth.uid &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll(['electionId', 'uid', 'keyHash', 'createdAt']) &&
+                       incoming().keys().hasOnly(['electionId', 'uid', 'keyHash', 'createdAt']) &&
+                       exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
+                       get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status == 'active' &&
+                       request.time >= get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.startsAt &&
+                       request.time <= get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.endsAt &&
+                       get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.electionId == incoming().electionId &&
+                       get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status in ['unused', 'scanned'] &&
+                       getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status == 'voted' &&
+                       existsAfter(/databases/$(database)/documents/ballot_submissions/$(claimId));
+
+      allow update, delete: if false;
+    }
+
+    match /ballot_submissions/{ballotId} {
+      allow get: if isValidId(ballotId) &&
+                    (isAdmin() || (isSignedIn() && resource != null && request.time >= existing().unlocksAt));
+      allow list: if (isSignedIn() && resource.data.unlocksAt <= request.time) || isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(ballotId) &&
+                       isValidBallotSubmission(incoming()) &&
+                       ballotId == incoming().electionId + '_' + request.auth.uid &&
+                       incoming().keys().hasAll(['electionId', 'unlocksAt', 'entries', 'submittedAt']) &&
+                       incoming().keys().hasOnly(['electionId', 'unlocksAt', 'entries', 'submittedAt']) &&
+                       incoming().unlocksAt == get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.endsAt &&
+                       existsAfter(/databases/$(database)/documents/vote_claims/$(ballotId));
+
+      // Admin may only advance unlocksAt when manually closing polls early. Ballot choices are strictly immutable.
+      allow update: if isAdmin() &&
+                       isValidId(ballotId) &&
+                       isValidBallotSubmission(incoming()) &&
+                       incoming().electionId == existing().electionId &&
+                       incoming().entries == existing().entries &&
+                       incoming().submittedAt == existing().submittedAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['unlocksAt']);
+
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(logId) &&
+                       isValidAuditLog(incoming()) &&
+                       incoming().keys().hasAll(['electionId', 'actorType', 'actorUid', 'eventType', 'details', 'createdAt']) &&
+                       incoming().keys().hasOnly(['electionId', 'actorType', 'actorUid', 'eventType', 'details', 'createdAt']) &&
+                       incoming().actorUid == request.auth.uid &&
+                       (
+                         (isAdmin() && incoming().actorType == 'admin') ||
+                         (incoming().actorType == 'voter' &&
+                          incoming().eventType in ['VOTER_KEY_SCANNED', 'BALLOT_CAST', 'ANOMALY_BLOCKED'])
+                       );
+
+      allow update, delete: if false;
+    }
+  }
+}

@@ -148,7 +148,7 @@ CREATE OR REPLACE FUNCTION public.compute_audit_hash()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
     v_prev text;
@@ -413,7 +413,7 @@ CREATE OR REPLACE FUNCTION public.cast_ranked_ballot(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
     v_key_id uuid := public.current_voter_key_id();
@@ -606,6 +606,9 @@ DECLARE
     v_approval_scores int[];
     v_copeland_wins numeric[];
     v_copeland_ties int[];
+    v_tmp_first int;
+    v_tmp_borda numeric;
+    v_tmp_approval int;
     v_pairwise_matrix jsonb;
     v_mss numeric;
     v_cs numeric;
@@ -713,9 +716,13 @@ BEGIN
                 count(*) FILTER (WHERE array_position(ranked_candidate_ids, v_cand_ids[v_i]) = 1),
                 COALESCE(SUM(v_m - array_position(ranked_candidate_ids, v_cand_ids[v_i])), 0),
                 count(*) FILTER (WHERE array_position(ranked_candidate_ids, v_cand_ids[v_i]) <= v_top_k)
-            INTO v_first_votes[v_i], v_borda_scores[v_i], v_approval_scores[v_i]
+            INTO v_tmp_first, v_tmp_borda, v_tmp_approval
             FROM public.ballot_submissions
             WHERE election_id = p_election_id AND position_id = v_pos.id AND is_abstain = false;
+
+            v_first_votes[v_i] := v_tmp_first;
+            v_borda_scores[v_i] := v_tmp_borda;
+            v_approval_scores[v_i] := v_tmp_approval;
         END LOOP;
 
         -- Highest and runner-up first-choice counts for WCS.
@@ -916,6 +923,7 @@ BEGIN
         -- Deterministic ranking & tie-break: BOTO Score DESC -> MSS DESC -> PSS DESC -> Copeland DESC -> sort_order ASC.
         SELECT COALESCE(jsonb_agg(
             elem || jsonb_build_object('boto_rank', rn)
+            ORDER BY rn
         ), '[]'::jsonb)
         INTO v_sorted_results
         FROM (
@@ -947,7 +955,7 @@ BEGIN
     END LOOP;
 
     -- Aggregate Team Standings across positions.
-    SELECT COALESCE(jsonb_agg(row_to_json(ts)), '[]'::jsonb)
+    SELECT COALESCE(jsonb_agg(row_to_json(ts) ORDER BY ts.seats_won DESC, ts.avg_boto_score DESC), '[]'::jsonb)
     INTO v_team_standings
     FROM (
         SELECT
@@ -961,7 +969,6 @@ BEGIN
         FROM jsonb_array_elements(v_positions_out) AS p,
              jsonb_array_elements(p -> 'candidates') AS c
         GROUP BY 1, 2, 3, 4
-        ORDER BY seats_won DESC, avg_boto_score DESC
     ) ts;
 
     RETURN jsonb_build_object(
@@ -1095,3 +1102,9 @@ BEGIN
     );
 END;
 $$;
+
+GRANT EXECUTE ON FUNCTION public.get_voter_booth_context() TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cast_ranked_ballot(uuid, jsonb) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_official_boto_results(uuid) TO anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_admin_election_overview(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.admin_log_event(uuid, text, jsonb) TO authenticated;

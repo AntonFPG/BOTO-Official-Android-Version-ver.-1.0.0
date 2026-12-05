@@ -315,15 +315,15 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
           </div>
         )
       ) : (
-        /* Tamper-Evident Audit Log View */
+        /* Append-Only Audit Log View */
         <div className="rounded-2xl border border-slate-200 bg-white p-6">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                Immutable Hash-Chained Audit Log
+                Immutable Election Audit Log
               </h3>
               <p className="text-xs text-slate-500">
-                Every admin lifecycle change, ballot receipt, and blocked anomaly is SHA-256 chained.
+                Every admin lifecycle change and voter ballot confirmation is recorded as an append-only entry.
               </p>
             </div>
 
@@ -378,7 +378,7 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                           {log.event_type}
                         </span>
                         <span className="rounded bg-white px-2 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-200">
-                          {log.actor_type}: {log.actor_id}
+                          {log.actor_type}: {log.actor_id.slice(0, 12)}
                         </span>
                       </div>
                       <span className="text-xs text-slate-500">
@@ -391,10 +391,6 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                         {JSON.stringify(log.details_json)}
                       </p>
                     )}
-
-                    <p className="mt-1.5 font-mono text-[11px] text-slate-400">
-                      chain: {log.prev_hash.slice(0, 10)}… → {log.entry_hash.slice(0, 14)}…
-                    </p>
                   </div>
                 );
               })

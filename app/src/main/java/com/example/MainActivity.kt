@@ -4,12 +4,24 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.data.FirebaseVoterRepository
 import com.example.ui.BotoNavHost
 import com.example.ui.VoterViewModel
+import com.example.ui.authStateFlow
+import com.example.ui.screens.GoogleGateScreen
 import com.example.ui.theme.BotoVoteTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -17,10 +29,40 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             BotoVoteTheme {
-                val voterViewModel: VoterViewModel = viewModel()
-                val uiState by voterViewModel.uiState.collectAsStateWithLifecycle()
-                BotoNavHost(state = uiState, viewModel = voterViewModel)
+                AppNavigation()
             }
+        }
+    }
+}
+
+@Composable
+fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val user = currentUser
+    if (user == null) {
+        GoogleGateScreen(onAuthSuccess = {})
+    } else {
+        val uid = user.uid
+        key(uid) {
+            val voterViewModel: VoterViewModel = viewModel(
+                key = uid,
+                factory = viewModelFactory {
+                    initializer {
+                        val app = checkNotNull(this[APPLICATION_KEY]) {
+                            "APPLICATION_KEY missing from CreationExtras"
+                        }
+                        val databaseId = app.getString(R.string.firestore_database_id)
+                        val db = FirebaseFirestore.getInstance(databaseId)
+                        VoterViewModel(
+                            repository = FirebaseVoterRepository(db = db),
+                            currentUserId = uid,
+                            signedInEmail = user.email
+                        )
+                    }
+                }
+            )
+            val uiState by voterViewModel.uiState.collectAsStateWithLifecycle()
+            BotoNavHost(state = uiState, viewModel = voterViewModel)
         }
     }
 }

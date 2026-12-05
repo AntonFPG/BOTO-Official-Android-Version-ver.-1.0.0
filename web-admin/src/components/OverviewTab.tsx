@@ -1,5 +1,16 @@
 import React, { useState } from "react";
 import {
+  Timestamp,
+  collection,
+  doc,
+  getDocs,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from "firebase/firestore";
+import {
   CheckCircle2,
   Circle,
   Play,
@@ -12,7 +23,7 @@ import {
   ArrowRight,
   CalendarClock,
 } from "lucide-react";
-import { supabase, logAdminEvent } from "../lib/supabase";
+import { db, logAdminEvent } from "../lib/firebase";
 import type { AdminOverviewResponse, Election, ElectionStatus } from "../types/election";
 
 interface OverviewTabProps {
@@ -67,17 +78,62 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     Boolean(readiness?.schedule_valid);
 
   const changeElectionStatus = async (nextStatus: ElectionStatus) => {
-    if (!supabase) return;
+    if (!db) return;
     setUpdatingStatus(true);
     setFeedback(null);
     try {
-      const { error } = await supabase
-        .from("elections")
-        .update({ status: nextStatus })
-        .eq("id", election.id);
-      if (error) throw error;
+      const [teamsSnap, posSnap, candSnap, ballotsSnap] = await Promise.all([
+        getDocs(collection(db, "elections", election.id, "teams")),
+        getDocs(collection(db, "elections", election.id, "positions")),
+        getDocs(collection(db, "elections", election.id, "candidates")),
+        nextStatus === "closed"
+          ? getDocs(
+              query(
+                collection(db, "ballot_submissions"),
+                where("electionId", "==", election.id),
+              ),
+            )
+          : Promise.resolve(null),
+      ]);
+
+      const batch = writeBatch(db);
+      const nowMinusSkew = Timestamp.fromDate(new Date(Date.now() - 5000));
+      const electionPatch: {
+        status: ElectionStatus;
+        updatedAt: ReturnType<typeof serverTimestamp>;
+        startsAt?: Timestamp;
+        endsAt?: Timestamp;
+      } = {
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      };
+
+      // If opening polls before scheduled start, bump startsAt to now so voters can immediately vote
+      if (nextStatus === "active" && new Date(election.starts_at) > new Date()) {
+        electionPatch.startsAt = nowMinusSkew;
+      }
+      if (nextStatus === "closed") {
+        electionPatch.endsAt = nowMinusSkew;
+      }
+
+      batch.update(doc(db, "elections", election.id), electionPatch);
+
+      teamsSnap.docs.forEach((d) =>
+        batch.update(d.ref, { electionStatus: nextStatus, updatedAt: serverTimestamp() }),
+      );
+      posSnap.docs.forEach((d) =>
+        batch.update(d.ref, { electionStatus: nextStatus, updatedAt: serverTimestamp() }),
+      );
+      candSnap.docs.forEach((d) =>
+        batch.update(d.ref, { electionStatus: nextStatus, updatedAt: serverTimestamp() }),
+      );
+      ballotsSnap?.docs.forEach((d) =>
+        batch.update(d.ref, { unlocksAt: nowMinusSkew }),
+      );
+
+      await batch.commit();
       await logAdminEvent(election.id, `ELECTION_STATUS_${nextStatus.toUpperCase()}`, {
-        previous_status: election.status,
+        previousStatus: election.status,
       });
       setFeedback(`Election is now ${nextStatus.toUpperCase()}.`);
       onRefresh();
@@ -101,23 +157,23 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
   const saveSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
-    const sIso = new Date(startsAt).toISOString();
-    const eIso = new Date(endsAt).toISOString();
-    if (new Date(eIso) <= new Date(sIso)) {
+    if (!db) return;
+    const sDate = new Date(startsAt);
+    const eDate = new Date(endsAt);
+    if (eDate <= sDate) {
       setFeedback("End time must be strictly after start time.");
       return;
     }
     setUpdatingStatus(true);
     try {
-      const { error } = await supabase
-        .from("elections")
-        .update({ starts_at: sIso, ends_at: eIso })
-        .eq("id", election.id);
-      if (error) throw error;
+      await updateDoc(doc(db, "elections", election.id), {
+        startsAt: Timestamp.fromDate(sDate),
+        endsAt: Timestamp.fromDate(eDate),
+        updatedAt: serverTimestamp(),
+      });
       await logAdminEvent(election.id, "ELECTION_SCHEDULE_UPDATED", {
-        starts_at: sIso,
-        ends_at: eIso,
+        startsAt: sDate.toISOString(),
+        endsAt: eDate.toISOString(),
       });
       setEditingSchedule(false);
       setFeedback("Election time window updated.");
@@ -158,7 +214,6 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Election Lifecycle Control Banner */}
       <div className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -260,7 +315,6 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         </form>
       )}
 
-      {/* 4 KPI Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           icon={<Vote className="h-5 w-5 text-emerald-600" />}
@@ -292,7 +346,6 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         />
       </div>
 
-      {/* Guided Launch Checklist + BOTO Weight Summary */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="rounded-2xl border border-slate-200 bg-white p-6">
           <h3 className="text-base font-bold text-slate-900">Guided Launch Checklist</h3>

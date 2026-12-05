@@ -1,0 +1,457 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized election commissioner / administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Verified administrator email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Fixed administrator role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin was added (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "Election": {
+      "title": "Election",
+      "description": "Top-level election metadata, schedule window, lifecycle status, and BOTO indicator weights.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Election title displayed to voters and admins."
+        },
+        "description": {
+          "type": "string",
+          "description": "Brief voter-facing election instructions."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "active", "closed", "archived"],
+          "description": "Current election lifecycle state."
+        },
+        "startsAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when polling opens."
+        },
+        "endsAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when polling closes and official results unlock."
+        },
+        "weightMss": {
+          "type": "number",
+          "description": "BOTO Majority Support Score weight."
+        },
+        "weightCs": {
+          "type": "number",
+          "description": "BOTO Top-3 Consensus Score weight."
+        },
+        "weightPss": {
+          "type": "number",
+          "description": "BOTO Preference Strength Score weight."
+        },
+        "weightWcs": {
+          "type": "number",
+          "description": "BOTO Winning Competitiveness Score weight."
+        },
+        "weightWri": {
+          "type": "number",
+          "description": "BOTO Weighted Representation Index weight."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Firebase Auth UID of the administrator who created the election."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when election was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest modification."
+        }
+      },
+      "required": [
+        "title",
+        "description",
+        "status",
+        "startsAt",
+        "endsAt",
+        "weightMss",
+        "weightCs",
+        "weightPss",
+        "weightWcs",
+        "weightWri",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Candidate slate or party affiliation within an election.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "description": "Parent election ID."
+        },
+        "electionStatus": {
+          "type": "string",
+          "enum": ["draft", "active", "closed", "archived"],
+          "description": "Denormalized parent election status for secure list filtering."
+        },
+        "name": {
+          "type": "string",
+          "description": "Full team or slate name."
+        },
+        "shortCode": {
+          "type": "string",
+          "description": "Short team badge code."
+        },
+        "colorHex": {
+          "type": "string",
+          "description": "Accent hex color code."
+        },
+        "tagline": {
+          "type": "string",
+          "description": "Optional team slogan."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display order index."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "electionId",
+        "electionStatus",
+        "name",
+        "shortCode",
+        "colorHex",
+        "tagline",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Position": {
+      "title": "Position",
+      "description": "Contested ballot seat or position within an election.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "description": "Parent election ID."
+        },
+        "electionStatus": {
+          "type": "string",
+          "enum": ["draft", "active", "closed", "archived"],
+          "description": "Denormalized parent election status for secure list filtering."
+        },
+        "title": {
+          "type": "string",
+          "description": "Position title."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional role description."
+        },
+        "maxWinners": {
+          "type": "integer",
+          "description": "Number of winning seats for this position."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Ballot step order index."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "electionId",
+        "electionStatus",
+        "title",
+        "description",
+        "maxWinners",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Candidate": {
+      "title": "Candidate",
+      "description": "Candidate running for a specific position in an election.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "description": "Parent election ID."
+        },
+        "electionStatus": {
+          "type": "string",
+          "enum": ["draft", "active", "closed", "archived"],
+          "description": "Denormalized parent election status for secure list filtering."
+        },
+        "positionId": {
+          "type": "string",
+          "description": "Target position ID."
+        },
+        "teamId": {
+          "type": "string",
+          "description": "Optional team ID (omitted for independent candidates)."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Candidate full name."
+        },
+        "platformSummary": {
+          "type": "string",
+          "description": "Candidate advocacy summary."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display order within position."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "electionId",
+        "electionStatus",
+        "positionId",
+        "fullName",
+        "platformSummary",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoterKey": {
+      "title": "VoterKey",
+      "description": "Hashed single-use voter pass keyed by its 64-char SHA-256 hex digest. Plaintext keys are never persisted.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "description": "Target election ID."
+        },
+        "keyPrefix": {
+          "type": "string",
+          "description": "Non-secret prefix of the voter key for admin display."
+        },
+        "labelOrGroup": {
+          "type": "string",
+          "description": "Precinct or voter group label."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["unused", "scanned", "voted", "revoked"],
+          "description": "Current lifecycle state of the voter pass."
+        },
+        "scannedByUid": {
+          "type": "string",
+          "description": "Firebase Auth UID that claimed this pass."
+        },
+        "scannedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when pass was first verified."
+        },
+        "votedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when ballot was submitted."
+        },
+        "receiptCode": {
+          "type": "string",
+          "description": "Non-correlatable participation receipt code."
+        },
+        "revokedReason": {
+          "type": "string",
+          "description": "Optional admin revocation reason."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "electionId",
+        "keyPrefix",
+        "labelOrGroup",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoteClaim": {
+      "title": "VoteClaim",
+      "description": "Immutable per-user, per-election participation lock keyed by {electionId}_{uid} tying a ballot cast atomically to a voter key.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "description": "Election ID."
+        },
+        "uid": {
+          "type": "string",
+          "description": "Authenticated voter Google UID."
+        },
+        "keyHash": {
+          "type": "string",
+          "description": "SHA-256 hash of the redeemed voter pass."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when vote claim was created."
+        }
+      },
+      "required": ["electionId", "uid", "keyHash", "createdAt"]
+    },
+    "BallotSubmission": {
+      "title": "BallotSubmission",
+      "description": "Anonymized cast ballot containing ranked preferences per position without voter key or UID fields inside the body.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "description": "Election ID."
+        },
+        "unlocksAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp after which voters may read ballots to compute official BOTO results."
+        },
+        "entries": {
+          "type": "array",
+          "description": "Ordered list of position ballot entries containing positionId, abstain flag, and rankedCandidateIds."
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when ballot was cast."
+        }
+      },
+      "required": ["electionId", "unlocksAt", "entries", "submittedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only election audit event log.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "description": "Election ID."
+        },
+        "actorType": {
+          "type": "string",
+          "enum": ["admin", "voter", "system"],
+          "description": "Actor category."
+        },
+        "actorUid": {
+          "type": "string",
+          "description": "Authenticated Firebase UID of the actor."
+        },
+        "eventType": {
+          "type": "string",
+          "description": "Structured event name."
+        },
+        "details": {
+          "type": "object",
+          "description": "Structured non-secret metadata map."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the event."
+        }
+      },
+      "required": ["electionId", "actorType", "actorUid", "eventType", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized election administrators."
+    },
+    "/elections/{electionId}": {
+      "schema": { "$ref": "#/entities/Election" },
+      "description": "Election definitions, schedules, and BOTO weights."
+    },
+    "/elections/{electionId}/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Candidate slates or teams for an election."
+    },
+    "/elections/{electionId}/positions/{positionId}": {
+      "schema": { "$ref": "#/entities/Position" },
+      "description": "Contested ballot positions for an election."
+    },
+    "/elections/{electionId}/candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/Candidate" },
+      "description": "Candidates contesting positions in an election."
+    },
+    "/voter_keys/{keyHash}": {
+      "schema": { "$ref": "#/entities/VoterKey" },
+      "description": "Hashed single-use voter passes."
+    },
+    "/vote_claims/{claimId}": {
+      "schema": { "$ref": "#/entities/VoteClaim" },
+      "description": "Per-user atomic vote participation claims."
+    },
+    "/ballot_submissions/{ballotId}": {
+      "schema": { "$ref": "#/entities/BallotSubmission" },
+      "description": "Time-gated anonymized ranked ballots."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable election audit logs."
+    }
+  }
+}

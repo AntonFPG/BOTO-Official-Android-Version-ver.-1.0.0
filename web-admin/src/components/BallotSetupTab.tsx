@@ -1,6 +1,7 @@
 import React, { useState } from "react";
+import { deleteDoc, doc, serverTimestamp, setDoc } from "firebase/firestore";
 import { Flag, ListOrdered, UserPlus, Trash2 } from "lucide-react";
-import { supabase, logAdminEvent } from "../lib/supabase";
+import { db, logAdminEvent, makeId } from "../lib/firebase";
 import type { Candidate, Election, Position, Team } from "../types/election";
 
 interface BallotSetupTabProps {
@@ -32,18 +33,15 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Team form
   const [teamName, setTeamName] = useState("");
   const [teamCode, setTeamCode] = useState("");
   const [teamColor, setTeamColor] = useState(TEAM_SWATCHES[0]);
   const [teamTagline, setTeamTagline] = useState("");
 
-  // Position form
   const [posTitle, setPosTitle] = useState("");
   const [posDesc, setPosDesc] = useState("");
   const [posWinners, setPosWinners] = useState(1);
 
-  // Candidate form
   const [candName, setCandName] = useState("");
   const [candPosId, setCandPosId] = useState("");
   const [candTeamId, setCandTeamId] = useState("");
@@ -59,19 +57,22 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
 
   const addTeam = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
+    if (!db) return;
     setBusy(true);
     setError(null);
     try {
-      const { error: err } = await supabase.from("teams").insert({
-        election_id: election.id,
+      const teamId = makeId("team");
+      await setDoc(doc(db, "elections", election.id, "teams", teamId), {
+        electionId: election.id,
+        electionStatus: election.status,
         name: teamName.trim(),
-        short_code: teamCode.trim().toUpperCase(),
-        color_hex: teamColor,
+        shortCode: teamCode.trim().toUpperCase(),
+        colorHex: teamColor,
         tagline: teamTagline.trim(),
-        sort_order: teams.length,
+        sortOrder: teams.length,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
-      if (err) throw err;
       await logAdminEvent(election.id, "TEAM_ADDED", { name: teamName.trim() });
       setTeamName("");
       setTeamCode("");
@@ -85,26 +86,29 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
   };
 
   const deleteTeam = async (id: string) => {
-    if (!supabase) return;
-    await supabase.from("teams").delete().eq("id", id);
-    await logAdminEvent(election.id, "TEAM_REMOVED", { team_id: id });
+    if (!db) return;
+    await deleteDoc(doc(db, "elections", election.id, "teams", id));
+    await logAdminEvent(election.id, "TEAM_REMOVED", { teamId: id });
     onRefresh();
   };
 
   const addPosition = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
+    if (!db) return;
     setBusy(true);
     setError(null);
     try {
-      const { error: err } = await supabase.from("positions").insert({
-        election_id: election.id,
+      const positionId = makeId("pos");
+      await setDoc(doc(db, "elections", election.id, "positions", positionId), {
+        electionId: election.id,
+        electionStatus: election.status,
         title: posTitle.trim(),
         description: posDesc.trim(),
-        max_winners: posWinners,
-        sort_order: positions.length,
+        maxWinners: posWinners,
+        sortOrder: positions.length,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
       });
-      if (err) throw err;
       await logAdminEvent(election.id, "POSITION_ADDED", { title: posTitle.trim() });
       setPosTitle("");
       setPosDesc("");
@@ -118,15 +122,15 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
   };
 
   const deletePosition = async (id: string) => {
-    if (!supabase) return;
-    await supabase.from("positions").delete().eq("id", id);
-    await logAdminEvent(election.id, "POSITION_REMOVED", { position_id: id });
+    if (!db) return;
+    await deleteDoc(doc(db, "elections", election.id, "positions", id));
+    await logAdminEvent(election.id, "POSITION_REMOVED", { positionId: id });
     onRefresh();
   };
 
   const addCandidate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
+    if (!db) return;
     const targetPos = candPosId || positions[0]?.id;
     if (!targetPos) {
       setError("Create at least one position first.");
@@ -135,17 +139,24 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
     setBusy(true);
     setError(null);
     try {
-      const { error: err } = await supabase.from("candidates").insert({
-        position_id: targetPos,
-        team_id: candTeamId || null,
-        full_name: candName.trim(),
-        platform_summary: candBio.trim(),
-        sort_order: candidates.filter((c) => c.position_id === targetPos).length,
-      });
-      if (err) throw err;
+      const candId = makeId("cand");
+      const payload: Record<string, unknown> = {
+        electionId: election.id,
+        electionStatus: election.status,
+        positionId: targetPos,
+        fullName: candName.trim(),
+        platformSummary: candBio.trim(),
+        sortOrder: candidates.filter((c) => c.position_id === targetPos).length,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      if (candTeamId) {
+        payload.teamId = candTeamId;
+      }
+      await setDoc(doc(db, "elections", election.id, "candidates", candId), payload);
       await logAdminEvent(election.id, "CANDIDATE_ADDED", {
-        full_name: candName.trim(),
-        position_id: targetPos,
+        fullName: candName.trim(),
+        positionId: targetPos,
       });
       setCandName("");
       setCandBio("");
@@ -158,15 +169,14 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
   };
 
   const deleteCandidate = async (id: string) => {
-    if (!supabase) return;
-    await supabase.from("candidates").delete().eq("id", id);
-    await logAdminEvent(election.id, "CANDIDATE_REMOVED", { candidate_id: id });
+    if (!db) return;
+    await deleteDoc(doc(db, "elections", election.id, "candidates", id));
+    await logAdminEvent(election.id, "CANDIDATE_REMOVED", { candidateId: id });
     onRefresh();
   };
 
   return (
     <div className="space-y-6">
-      {/* Clean Sub-Nav */}
       <div className="flex flex-wrap gap-2">
         {(
           [

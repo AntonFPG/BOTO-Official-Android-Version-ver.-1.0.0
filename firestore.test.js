@@ -1,0 +1,378 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+const crypto = require("node:crypto");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ADMIN_UID = "admin_001";
+const ADMIN_EMAIL = "anton.rbx.0922@gmail.com";
+const VOTER_A_UID = "voter_alice";
+const VOTER_B_UID = "voter_bob";
+
+const [emulatorHost, emulatorPortStr] = (
+  process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085"
+).split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+function sha256(val) {
+  return crypto.createHash("sha256").update(val).digest("hex");
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+async function seedElectionFixture({
+  electionStatus = "active",
+  startsAt = new Date(Date.now() - 60_000),
+  endsAt = new Date(Date.now() + 3_600_000),
+  keyCode = "BOTO-TEST-1111-2222",
+  keyStatus = "unused",
+  scannedByUid = null,
+} = {}) {
+  const keyHash = sha256(keyCode);
+  const past = new Date(Date.now() - 120_000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("elections").doc("elec_1").set({
+      title: "2026 Student Election",
+      description: "Official campus poll",
+      status: electionStatus,
+      startsAt,
+      endsAt,
+      weightMss: 0.25,
+      weightCs: 0.2,
+      weightPss: 0.25,
+      weightWcs: 0.1,
+      weightWri: 0.2,
+      createdBy: ADMIN_UID,
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db
+      .collection("elections")
+      .doc("elec_1")
+      .collection("teams")
+      .doc("team_1")
+      .set({
+        electionId: "elec_1",
+        electionStatus,
+        name: "Unity Slate",
+        shortCode: "UNI",
+        colorHex: "#1E3A8A",
+        tagline: "Forward",
+        sortOrder: 0,
+        createdAt: past,
+        updatedAt: past,
+      });
+    await db
+      .collection("elections")
+      .doc("elec_1")
+      .collection("positions")
+      .doc("pos_1")
+      .set({
+        electionId: "elec_1",
+        electionStatus,
+        title: "President",
+        description: "",
+        maxWinners: 1,
+        sortOrder: 0,
+        createdAt: past,
+        updatedAt: past,
+      });
+    await db
+      .collection("elections")
+      .doc("elec_1")
+      .collection("candidates")
+      .doc("cand_1")
+      .set({
+        electionId: "elec_1",
+        electionStatus,
+        positionId: "pos_1",
+        teamId: "team_1",
+        fullName: "Maria Santos",
+        platformSummary: "Transparency",
+        sortOrder: 0,
+        createdAt: past,
+        updatedAt: past,
+      });
+    const keyPayload = {
+      electionId: "elec_1",
+      keyPrefix: "BOTO-TEST",
+      labelOrGroup: "STEM",
+      status: keyStatus,
+      createdAt: past,
+      updatedAt: past,
+    };
+    if (scannedByUid) {
+      keyPayload.scannedByUid = scannedByUid;
+      keyPayload.scannedAt = past;
+    }
+    await db.collection("voter_keys").doc(keyHash).set(keyPayload);
+  });
+
+  return { keyHash, endsAt, past };
+}
+
+test("Unauthenticated client is denied across all collections", async () => {
+  await seedElectionFixture();
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("elections").doc("elec_1").get());
+  await assertFails(unauthDb.collection("elections").get());
+  await assertFails(unauthDb.collection("ballot_submissions").get());
+  await assertFails(unauthDb.collection("audit_logs").get());
+});
+
+test("Bootstrapped verified admin can create elections, teams, positions, candidates, and voter keys; unverified email spoof is rejected", async () => {
+  const verifiedAdminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const spoofAdminDb = testEnv
+    .authenticatedContext("spoof_uid", { email: ADMIN_EMAIL, email_verified: false })
+    .firestore();
+
+  const now = new Date(Date.now() - 1000);
+  const ends = new Date(Date.now() + 86_400_000);
+
+  const electionPayload = {
+    title: "Council 2026",
+    description: "",
+    status: "draft",
+    startsAt: now,
+    endsAt: ends,
+    weightMss: 0.25,
+    weightCs: 0.2,
+    weightPss: 0.25,
+    weightWcs: 0.1,
+    weightWri: 0.2,
+    createdBy: "spoof_uid",
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await assertFails(
+    spoofAdminDb.collection("elections").doc("elec_spoof").set(electionPayload)
+  );
+
+  await assertSucceeds(
+    verifiedAdminDb
+      .collection("elections")
+      .doc("elec_admin")
+      .set({ ...electionPayload, createdBy: ADMIN_UID })
+  );
+
+  // Ghost / shadow field rejection
+  await assertFails(
+    verifiedAdminDb
+      .collection("elections")
+      .doc("elec_shadow")
+      .set({ ...electionPayload, createdBy: ADMIN_UID, isVerified: true })
+  );
+
+  const keyHash = sha256("BOTO-ABCD-1234-5678");
+  await assertSucceeds(
+    verifiedAdminDb.collection("voter_keys").doc(keyHash).set({
+      electionId: "elec_admin",
+      keyPrefix: "BOTO-ABCD",
+      labelOrGroup: "General",
+      status: "unused",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
+test("Voter cannot list all voter_keys, but can get exact keyHash and query own scannedByUid", async () => {
+  const { keyHash } = await seedElectionFixture();
+  const voterDb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+
+  // Direct single-doc get with 256-bit keyHash succeeds
+  await assertSucceeds(voterDb.collection("voter_keys").doc(keyHash).get());
+
+  // Unfiltered list must fail
+  await assertFails(voterDb.collection("voter_keys").get());
+
+  // Scoped query matching Kotlin findClaimedSession succeeds
+  await assertSucceeds(
+    voterDb.collection("voter_keys").where("scannedByUid", "==", VOTER_A_UID).limit(1).get()
+  );
+
+  // Reading another user's scannedByUid query must fail
+  await assertFails(
+    voterDb.collection("voter_keys").where("scannedByUid", "==", VOTER_B_UID).get()
+  );
+});
+
+test("Voter can read active ballot subcollections with Kotlin filters, but draft subcollections are hidden", async () => {
+  await seedElectionFixture({ electionStatus: "active" });
+  const voterDb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+
+  await assertSucceeds(
+    voterDb
+      .collection("elections")
+      .doc("elec_1")
+      .collection("positions")
+      .where("electionId", "==", "elec_1")
+      .where("electionStatus", "in", ["active", "closed"])
+      .get()
+  );
+
+  // Unfiltered subcollection query must fail
+  await assertFails(
+    voterDb.collection("elections").doc("elec_1").collection("positions").get()
+  );
+});
+
+test("Voter completes atomic 4-write castRankedBallot batch and duplicate vote is blocked", async () => {
+  const { keyHash, endsAt } = await seedElectionFixture();
+  const voterDb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Step 0: checking own non-existent vote_claim before voting must succeed cleanly (exists == false)
+  // while checking another user's vote_claim doc must fail
+  await assertSucceeds(voterDb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`).get());
+  await assertFails(voterDb.collection("vote_claims").doc(`elec_1_${VOTER_B_UID}`).get());
+
+  // Step 1: scan claim (unused -> scanned)
+  await assertSucceeds(
+    voterDb.collection("voter_keys").doc(keyHash).update({
+      status: "scanned",
+      scannedByUid: VOTER_A_UID,
+      scannedAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Step 2: Atomic 4-write vote batch mirroring FirebaseVoterRepository.castRankedBallot
+  const batch = voterDb.batch();
+  const docId = `elec_1_${VOTER_A_UID}`;
+  batch.set(voterDb.collection("vote_claims").doc(docId), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash,
+    createdAt: now,
+  });
+  batch.set(voterDb.collection("ballot_submissions").doc(docId), {
+    electionId: "elec_1",
+    unlocksAt: endsAt,
+    entries: [{ positionId: "pos_1", abstain: false, rankedCandidateIds: ["cand_1"] }],
+    submittedAt: now,
+  });
+  batch.update(voterDb.collection("voter_keys").doc(keyHash), {
+    status: "voted",
+    scannedByUid: VOTER_A_UID,
+    votedAt: now,
+    receiptCode: "RCPT-TEST1234",
+    updatedAt: now,
+  });
+  batch.set(voterDb.collection("audit_logs").doc("log_test_1"), {
+    electionId: "elec_1",
+    actorType: "voter",
+    actorUid: VOTER_A_UID,
+    eventType: "BALLOT_CAST",
+    details: { receiptCode: "RCPT-TEST1234" },
+    createdAt: now,
+  });
+  await assertSucceeds(batch.commit());
+
+  // Standalone ballot creation without vote_claim must fail
+  await assertFails(
+    voterDb.collection("ballot_submissions").doc(`elec_1_${VOTER_B_UID}`).set({
+      electionId: "elec_1",
+      unlocksAt: endsAt,
+      entries: [{ positionId: "pos_1", abstain: true, rankedCandidateIds: [] }],
+      submittedAt: now,
+    })
+  );
+
+  // Second vote by same UID or same key must fail
+  const dupBatch = voterDb.batch();
+  dupBatch.set(voterDb.collection("vote_claims").doc(docId), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash,
+    createdAt: now,
+  });
+  dupBatch.set(voterDb.collection("ballot_submissions").doc(docId), {
+    electionId: "elec_1",
+    unlocksAt: endsAt,
+    entries: [{ positionId: "pos_1", abstain: true, rankedCandidateIds: [] }],
+    submittedAt: now,
+  });
+  await assertFails(dupBatch.commit());
+});
+
+test("Ballot submissions are strictly unreadable before unlocksAt and readable via filtered query after unlocksAt", async () => {
+  const futureEnds = new Date(Date.now() + 3_600_000);
+  const pastUnlock = new Date(Date.now() - 5_000);
+  const pastSubmit = new Date(Date.now() - 10_000);
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("ballot_submissions").doc("elec_locked_u1").set({
+      electionId: "elec_locked",
+      unlocksAt: futureEnds,
+      entries: [{ positionId: "pos_1", abstain: false, rankedCandidateIds: ["cand_1"] }],
+      submittedAt: pastSubmit,
+    });
+    await db.collection("ballot_submissions").doc("elec_open_u1").set({
+      electionId: "elec_open",
+      unlocksAt: pastUnlock,
+      entries: [{ positionId: "pos_1", abstain: false, rankedCandidateIds: ["cand_1"] }],
+      submittedAt: pastSubmit,
+    });
+  });
+
+  const voterDb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+
+  // Unfiltered or future-bounded query on locked election ballots must be rejected
+  await assertFails(
+    voterDb
+      .collection("ballot_submissions")
+      .where("electionId", "==", "elec_locked")
+      .get()
+  );
+  await assertFails(
+    voterDb
+      .collection("ballot_submissions")
+      .where("electionId", "==", "elec_locked")
+      .where("unlocksAt", "<=", new Date(Date.now() + 7_200_000))
+      .get()
+  );
+  await assertFails(voterDb.collection("ballot_submissions").doc("elec_locked_u1").get());
+
+  // Unlocked election ballots readable with Kotlin-mirrored unlocksAt filter
+  await assertSucceeds(
+    voterDb
+      .collection("ballot_submissions")
+      .where("electionId", "==", "elec_open")
+      .where("unlocksAt", "<=", new Date(Date.now() - 2000))
+      .get()
+  );
+});

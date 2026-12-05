@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import { doc, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
 import { QRCodeSVG } from "qrcode.react";
 import {
   KeyRound,
@@ -10,7 +11,12 @@ import {
   Copy,
   Download,
 } from "lucide-react";
-import { supabase, logAdminEvent } from "../lib/supabase";
+import {
+  db,
+  generatePlaintextVoterKey,
+  logAdminEvent,
+  sha256Hex,
+} from "../lib/firebase";
 import type {
   Election,
   IssuedVoterKey,
@@ -61,22 +67,41 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
 
   const handleProvision = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) return;
+    if (!db) return;
     setIssuing(true);
     setError(null);
     try {
-      const { data, error: fnErr } = await supabase.functions.invoke("provision-keys", {
-        body: {
-          election_id: election.id,
-          count: Math.min(Math.max(count, 1), 250),
-          label_or_group: labelOrGroup.trim() || "General",
-        },
-      });
-      if (fnErr) throw fnErr;
-      if (!data?.ok) {
-        throw new Error(data?.message ?? "Failed to generate voter keys.");
+      const targetCount = Math.min(Math.max(count, 1), 250);
+      const group = labelOrGroup.trim() || "General";
+      const batch = writeBatch(db);
+      const createdList: IssuedVoterKey[] = [];
+
+      for (let i = 0; i < targetCount; i++) {
+        const plaintext = generatePlaintextVoterKey();
+        const keyHash = await sha256Hex(plaintext);
+        const keyPrefix = plaintext.slice(0, 9);
+        batch.set(doc(db, "voter_keys", keyHash), {
+          electionId: election.id,
+          keyPrefix,
+          labelOrGroup: group,
+          status: "unused",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        createdList.push({
+          plaintext_key: plaintext,
+          qr_payload: `BOTO1:${plaintext}`,
+          key_prefix: keyPrefix,
+          label_or_group: group,
+        });
       }
-      setIssuedBatch(data.issued_keys ?? []);
+
+      await batch.commit();
+      await logAdminEvent(election.id, "VOTER_KEYS_PROVISIONED", {
+        count: targetCount,
+        labelOrGroup: group,
+      });
+      setIssuedBatch(createdList);
       onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not generate keys.");
@@ -86,29 +111,27 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
   };
 
   const handleRevoke = async (record: VoterKeyRecord) => {
-    if (!supabase) return;
+    if (!db) return;
     const reason = window.prompt(
       `Revoke key ${record.key_prefix}...? Enter brief reason:`,
       "Issued in error / replaced",
     );
     if (reason === null) return;
     setError(null);
-    const { error: err } = await supabase
-      .from("voter_keys")
-      .update({
+    try {
+      await updateDoc(doc(db, "voter_keys", record.id), {
         status: "revoked",
-        revoked_reason: reason.trim() || "Revoked by admin",
-      })
-      .eq("id", record.id);
-    if (err) {
-      setError(err.message);
-      return;
+        revokedReason: reason.trim() || "Revoked by admin",
+        updatedAt: serverTimestamp(),
+      });
+      await logAdminEvent(election.id, "VOTER_KEY_REVOKED", {
+        keyPrefix: record.key_prefix,
+        reason: reason.trim(),
+      });
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to revoke key.");
     }
-    await logAdminEvent(election.id, "VOTER_KEY_REVOKED", {
-      key_prefix: record.key_prefix,
-      reason: reason.trim(),
-    });
-    onRefresh();
   };
 
   const copyText = async (key: string) => {
@@ -117,7 +140,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 1500);
     } catch {
-      // Clipboard might be blocked in headless/restricted context.
+      // Ignore restricted clipboard environments
     }
   };
 
@@ -141,7 +164,6 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Provisioning Form */}
       <div className="no-print rounded-2xl border border-slate-200 bg-white p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -149,7 +171,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
               Generate Voter Keys & Printable QR Passes
             </h3>
             <p className="mt-1 text-xs text-slate-500">
-              Plaintext keys are hashed server-side before storage. Print or export this batch right after generating.
+              Keys are SHA-256 hashed in browser before saving to Firestore. Print or export this batch right after generating.
             </p>
           </div>
         </div>
@@ -202,7 +224,6 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
         </form>
       </div>
 
-      {/* Newly Generated Printable QR Pass Grid */}
       {issuedBatch.length > 0 && (
         <div className="rounded-2xl border border-emerald-200 bg-white p-6">
           <div className="no-print mb-5 flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
@@ -265,7 +286,6 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
         </div>
       )}
 
-      {/* Registry Table */}
       <div className="no-print rounded-2xl border border-slate-200 bg-white p-6">
         <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="flex items-center gap-2">

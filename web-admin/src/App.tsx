@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
-import type { Session } from "@supabase/supabase-js";
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from "firebase/auth";
+import {
+  collection,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  where,
+} from "firebase/firestore";
 import {
   LayoutDashboard,
   ListChecks,
@@ -11,7 +19,16 @@ import {
   RefreshCw,
   AlertCircle,
 } from "lucide-react";
-import { isSupabaseConfigured, supabase } from "./lib/supabase";
+import {
+  auth,
+  BOOTSTRAPPED_ADMIN_EMAIL,
+  checkIsAdmin,
+  db,
+  googleProvider,
+  isFirebaseConfigured,
+  toIso,
+} from "./lib/firebase";
+import { buildAdminOverview, buildOfficialResults } from "./lib/resultsComputer";
 import { CreateElectionModal } from "./components/CreateElectionModal";
 import { OverviewTab } from "./components/OverviewTab";
 import { BallotSetupTab } from "./components/BallotSetupTab";
@@ -20,22 +37,25 @@ import { ResultsAndAuditTab } from "./components/ResultsAndAuditTab";
 import type {
   AdminOverviewResponse,
   AuditLogEntry,
+  BallotSubmissionEntry,
+  BallotSubmissionRecord,
   Candidate,
   Election,
+  ElectionStatus,
   OfficialResultsResponse,
   Position,
   Team,
   VoterKeyRecord,
+  VoterKeyStatus,
 } from "./types/election";
 
 type TabId = "overview" | "ballot" | "keys" | "results";
 
 export function App() {
-  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
@@ -55,113 +75,217 @@ export function App() {
   const [loadingData, setLoadingData] = useState(false);
 
   useEffect(() => {
-    if (!supabase) {
+    if (!auth) {
       setAuthChecked(true);
       return;
     }
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session ?? null);
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      if (nextUser) {
+        const allowed = await checkIsAdmin(
+          nextUser.uid,
+          nextUser.email,
+          nextUser.emailVerified,
+        );
+        setIsAdmin(allowed);
+      } else {
+        setIsAdmin(false);
+      }
       setAuthChecked(true);
     });
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-    });
-    return () => {
-      sub.subscription.unsubscribe();
-    };
+    return () => unsub();
   }, []);
 
-  const isAdmin = session?.user?.app_metadata?.role === "admin";
-
   const loadElections = useCallback(async () => {
-    if (!supabase || !isAdmin) return;
-    const { data } = await supabase
-      .from("elections")
-      .select("*")
-      .order("created_at", { ascending: false });
-    const list = (data ?? []) as Election[];
+    if (!db || !isAdmin) return [];
+    const snap = await getDocs(query(collection(db, "elections"), orderBy("createdAt", "desc")));
+    const list: Election[] = snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        title: String(data.title ?? ""),
+        description: String(data.description ?? ""),
+        status: (data.status ?? "draft") as ElectionStatus,
+        starts_at: toIso(data.startsAt),
+        ends_at: toIso(data.endsAt),
+        weight_mss: Number(data.weightMss ?? 0.25),
+        weight_cs: Number(data.weightCs ?? 0.2),
+        weight_pss: Number(data.weightPss ?? 0.25),
+        weight_wcs: Number(data.weightWcs ?? 0.1),
+        weight_wri: Number(data.weightWri ?? 0.2),
+        created_by: String(data.createdBy ?? ""),
+        created_at: toIso(data.createdAt),
+      };
+    });
     setElections(list);
     setSelectedElectionId((prev) => {
       if (prev && list.some((e) => e.id === prev)) return prev;
       return list[0]?.id ?? "";
     });
+    return list;
   }, [isAdmin]);
 
-  const loadElectionDetails = useCallback(async () => {
-    if (!supabase || !isAdmin || !selectedElectionId) {
-      setOverview(null);
-      setTeams([]);
-      setPositions([]);
-      setCandidates([]);
-      setVoterKeys([]);
-      setResults(null);
-      setAuditLogs([]);
-      return;
-    }
-    setLoadingData(true);
-    try {
-      const [
-        overviewRes,
-        teamsRes,
-        positionsRes,
-        keysRes,
-        resultsRes,
-        logsRes,
-      ] = await Promise.all([
-        supabase.rpc("get_admin_election_overview", { p_election_id: selectedElectionId }),
-        supabase
-          .from("teams")
-          .select("*")
-          .eq("election_id", selectedElectionId)
-          .order("sort_order", { ascending: true }),
-        supabase
-          .from("positions")
-          .select("*")
-          .eq("election_id", selectedElectionId)
-          .order("sort_order", { ascending: true }),
-        supabase
-          .from("voter_keys")
-          .select("id,election_id,key_prefix,label_or_group,status,scanned_at,voted_at,receipt_code,revoked_reason,created_at")
-          .eq("election_id", selectedElectionId)
-          .order("created_at", { ascending: false }),
-        supabase.rpc("get_official_boto_results", { p_election_id: selectedElectionId }),
-        supabase
-          .from("audit_logs")
-          .select("*")
-          .eq("election_id", selectedElectionId)
-          .order("id", { ascending: false })
-          .limit(200),
-      ]);
-
-      if (overviewRes.data?.ok) {
-        setOverview(overviewRes.data as AdminOverviewResponse);
-      }
-      const posList = (positionsRes.data ?? []) as Position[];
-      setTeams((teamsRes.data ?? []) as Team[]);
-      setPositions(posList);
-      setVoterKeys((keysRes.data ?? []) as VoterKeyRecord[]);
-      if (resultsRes.data?.ok) {
-        setResults(resultsRes.data as OfficialResultsResponse);
-      }
-      setAuditLogs((logsRes.data ?? []) as AuditLogEntry[]);
-
-      if (posList.length > 0) {
-        const { data: candData } = await supabase
-          .from("candidates")
-          .select("*")
-          .in(
-            "position_id",
-            posList.map((p) => p.id),
-          )
-          .order("sort_order", { ascending: true });
-        setCandidates((candData ?? []) as Candidate[]);
-      } else {
+  const loadElectionDetails = useCallback(
+    async (overrideList?: Election[]) => {
+      const targetList = overrideList ?? elections;
+      const targetElection = targetList.find((e) => e.id === selectedElectionId);
+      if (!db || !isAdmin || !selectedElectionId || !targetElection) {
+        setOverview(null);
+        setTeams([]);
+        setPositions([]);
         setCandidates([]);
+        setVoterKeys([]);
+        setResults(null);
+        setAuditLogs([]);
+        return;
       }
-    } finally {
-      setLoadingData(false);
-    }
-  }, [isAdmin, selectedElectionId]);
+
+      setLoadingData(true);
+      try {
+        const [teamsSnap, positionsSnap, candidatesSnap, keysSnap, ballotsSnap, logsSnap] =
+          await Promise.all([
+            getDocs(collection(db, "elections", selectedElectionId, "teams")),
+            getDocs(collection(db, "elections", selectedElectionId, "positions")),
+            getDocs(collection(db, "elections", selectedElectionId, "candidates")),
+            getDocs(
+              query(
+                collection(db, "voter_keys"),
+                where("electionId", "==", selectedElectionId),
+              ),
+            ),
+            getDocs(
+              query(
+                collection(db, "ballot_submissions"),
+                where("electionId", "==", selectedElectionId),
+              ),
+            ),
+            getDocs(
+              query(
+                collection(db, "audit_logs"),
+                where("electionId", "==", selectedElectionId),
+                limit(200),
+              ),
+            ),
+          ]);
+
+        const loadedTeams: Team[] = teamsSnap.docs
+          .map((d) => {
+            const x = d.data();
+            return {
+              id: d.id,
+              election_id: selectedElectionId,
+              name: String(x.name ?? ""),
+              short_code: String(x.shortCode ?? ""),
+              color_hex: String(x.colorHex ?? "#1E3A8A"),
+              tagline: String(x.tagline ?? ""),
+              sort_order: Number(x.sortOrder ?? 0),
+            };
+          })
+          .sort((a, b) => a.sort_order - b.sort_order);
+
+        const loadedPositions: Position[] = positionsSnap.docs
+          .map((d) => {
+            const x = d.data();
+            return {
+              id: d.id,
+              election_id: selectedElectionId,
+              title: String(x.title ?? ""),
+              description: String(x.description ?? ""),
+              max_winners: Number(x.maxWinners ?? 1),
+              sort_order: Number(x.sortOrder ?? 0),
+            };
+          })
+          .sort((a, b) => a.sort_order - b.sort_order);
+
+        const loadedCandidates: Candidate[] = candidatesSnap.docs
+          .map((d) => {
+            const x = d.data();
+            return {
+              id: d.id,
+              election_id: selectedElectionId,
+              position_id: String(x.positionId ?? ""),
+              team_id: x.teamId ? String(x.teamId) : null,
+              full_name: String(x.fullName ?? ""),
+              platform_summary: String(x.platformSummary ?? ""),
+              sort_order: Number(x.sortOrder ?? 0),
+            };
+          })
+          .sort((a, b) => a.sort_order - b.sort_order);
+
+        const loadedKeys: VoterKeyRecord[] = keysSnap.docs
+          .map((d) => {
+            const x = d.data();
+            return {
+              id: d.id,
+              election_id: selectedElectionId,
+              key_prefix: String(x.keyPrefix ?? ""),
+              label_or_group: String(x.labelOrGroup ?? "General"),
+              status: (x.status ?? "unused") as VoterKeyStatus,
+              scanned_at: x.scannedAt ? toIso(x.scannedAt) : null,
+              voted_at: x.votedAt ? toIso(x.votedAt) : null,
+              receipt_code: x.receiptCode ? String(x.receiptCode) : null,
+              revoked_reason: x.revokedReason ? String(x.revokedReason) : null,
+              created_at: toIso(x.createdAt),
+            };
+          })
+          .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+        const loadedBallots: BallotSubmissionRecord[] = ballotsSnap.docs.map((d) => {
+          const x = d.data();
+          return {
+            id: d.id,
+            electionId: String(x.electionId ?? selectedElectionId),
+            entries: (Array.isArray(x.entries) ? x.entries : []) as BallotSubmissionEntry[],
+            submittedAt: toIso(x.submittedAt),
+          };
+        });
+
+        const loadedLogs: AuditLogEntry[] = logsSnap.docs
+          .map((d) => {
+            const x = d.data();
+            return {
+              id: d.id,
+              election_id: String(x.electionId ?? selectedElectionId),
+              actor_type: String(x.actorType ?? "system"),
+              actor_id: String(x.actorUid ?? ""),
+              event_type: String(x.eventType ?? ""),
+              details_json: (x.details ?? {}) as Record<string, unknown>,
+              created_at: toIso(x.createdAt),
+            };
+          })
+          .sort((a, b) => b.created_at.localeCompare(a.created_at));
+
+        setTeams(loadedTeams);
+        setPositions(loadedPositions);
+        setCandidates(loadedCandidates);
+        setVoterKeys(loadedKeys);
+        setAuditLogs(loadedLogs);
+        setOverview(
+          buildAdminOverview(
+            targetElection,
+            loadedTeams,
+            loadedPositions,
+            loadedCandidates,
+            loadedKeys,
+            loadedLogs,
+          ),
+        );
+        setResults(
+          buildOfficialResults(
+            targetElection,
+            loadedTeams,
+            loadedPositions,
+            loadedCandidates,
+            loadedKeys,
+            loadedBallots,
+          ),
+        );
+      } finally {
+        setLoadingData(false);
+      }
+    },
+    [elections, isAdmin, selectedElectionId],
+  );
 
   useEffect(() => {
     loadElections();
@@ -172,31 +296,29 @@ export function App() {
   }, [loadElectionDetails]);
 
   const handleRefreshAll = async () => {
-    await loadElections();
-    await loadElectionDetails();
+    const fresh = await loadElections();
+    await loadElectionDetails(fresh);
   };
 
-  const handleSignIn = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!supabase) return;
+  const handleGoogleSignIn = async () => {
+    if (!auth) return;
     setSigningIn(true);
     setAuthError(null);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    setSigningIn(false);
-    if (error) {
-      setAuthError(error.message);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : "Google sign-in failed.");
+    } finally {
+      setSigningIn(false);
     }
   };
 
   const handleSignOut = async () => {
-    if (!supabase) return;
-    await supabase.auth.signOut();
+    if (!auth) return;
+    await signOut(auth);
   };
 
-  if (!isSupabaseConfigured) {
+  if (!isFirebaseConfigured) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
         <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
@@ -206,17 +328,14 @@ export function App() {
             </div>
             <div>
               <h1 className="text-xl font-bold text-slate-900">BOTO Election Admin</h1>
-              <p className="text-xs text-slate-500">Supabase Environment Setup Required</p>
+              <p className="text-xs text-slate-500">Firebase Web Environment Setup Required</p>
             </div>
           </div>
           <p className="mt-4 text-sm leading-relaxed text-slate-600">
-            Configure <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">VITE_SUPABASE_URL</code> and{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">VITE_SUPABASE_ANON_KEY</code> in{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">web-admin/.env</code> (copied from{" "}
-            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">.env.example</code>), then reload.
-          </p>
-          <p className="mt-3 text-xs text-slate-500">
-            Never place <code className="font-mono">service_role</code> keys in the frontend bundle.
+            Configure <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">VITE_FIREBASE_API_KEY</code> and{" "}
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">VITE_FIREBASE_PROJECT_ID</code> in{" "}
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">web-admin/.env</code> or Cloudflare Pages environment variables (see{" "}
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">web-admin/.env.example</code>), then redeploy.
           </p>
         </div>
       </div>
@@ -231,7 +350,7 @@ export function App() {
     );
   }
 
-  if (!session || !isAdmin) {
+  if (!user || !isAdmin) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 p-6">
         <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
@@ -245,15 +364,15 @@ export function App() {
             </div>
           </div>
 
-          {session && !isAdmin && (
+          {user && !isAdmin && (
             <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
               <div className="flex items-center gap-2 font-semibold">
-                <AlertCircle className="h-4 w-4" /> Admin Role Claim Missing
+                <AlertCircle className="h-4 w-4" /> Commissioner Access Required
               </div>
               <p className="mt-1">
-                Signed in as <strong>{session.user.email}</strong>, but{" "}
-                <code className="font-mono">app_metadata.role</code> is not set to{" "}
-                <code className="font-mono">"admin"</code>.
+                Signed in as <strong>{user.email}</strong>, which is not yet registered in{" "}
+                <code className="font-mono">/admins</code>. Sign in with{" "}
+                <code className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</code>.
               </p>
               <button
                 onClick={handleSignOut}
@@ -264,46 +383,25 @@ export function App() {
             </div>
           )}
 
-          {!session && (
-            <form onSubmit={handleSignIn} className="mt-6 space-y-4">
+          {!user && (
+            <div className="mt-6 space-y-4">
               {authError && (
                 <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
                   {authError}
                 </div>
               )}
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Admin Email
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="commissioner@school.edu"
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-blue-800 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">
-                  Password
-                </label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-blue-800 focus:outline-none"
-                />
-              </div>
+              <p className="text-sm text-slate-600">
+                Sign in with your authorized Google account to manage elections, candidate rosters, and voter QR passes.
+              </p>
               <button
-                type="submit"
+                type="button"
+                onClick={handleGoogleSignIn}
                 disabled={signingIn}
-                className="w-full rounded-xl bg-[#1E3A8A] py-2.5 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
+                className="w-full rounded-xl bg-[#1E3A8A] py-3 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
               >
-                {signingIn ? "Signing In..." : "Sign In to Admin Portal"}
+                {signingIn ? "Opening Google Sign-In..." : "Sign in with Google"}
               </button>
-            </form>
+            </div>
           )}
         </div>
       </div>
@@ -314,7 +412,6 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      {/* Top Bar */}
       <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-3">
@@ -323,7 +420,7 @@ export function App() {
             </div>
             <div>
               <h1 className="text-base font-bold text-slate-900">BOTO Election Admin</h1>
-              <p className="text-[11px] text-slate-500">Real-Time Election Governance</p>
+              <p className="text-[11px] text-slate-500">Firebase Real-Time Governance</p>
             </div>
           </div>
 
@@ -369,7 +466,6 @@ export function App() {
           </div>
         </div>
 
-        {/* Clean 4-Tab Navigation */}
         <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 sm:px-6">
           {(
             [
@@ -398,7 +494,6 @@ export function App() {
         </div>
       </header>
 
-      {/* Main Content */}
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {activeTab === "overview" && (
           <OverviewTab
@@ -445,7 +540,7 @@ export function App() {
             setShowCreateModal(false);
             setSelectedElectionId(newId);
             setActiveTab("ballot");
-            await loadElections();
+            await handleRefreshAll();
           }}
         />
       )}

@@ -1,8 +1,14 @@
 <resources>
     <string name="app_name">BOTO Vote</string>
 
-    <!-- Screen 1: Authentication -->
-    <string name="auth_title">Voter Sign-In</string>
+    <!-- Screen 0: Google Sign-In Gate -->
+    <string name="google_gate_title">Sign in to BOTO Vote</string>
+    <string name="google_gate_subtitle">Verify your Google account once to protect ballot integrity, then scan your election QR pass.</string>
+    <string name="google_sign_in_button">Sign in with Google</string>
+    <string name="google_sign_in_privacy">Your Google UID prevents duplicate ballot submissions while keeping your ranked candidate choices secret.</string>
+
+    <!-- Screen 1: QR Pass & Key Authentication -->
+    <string name="auth_title">Voter Pass Scan</string>
     <string name="auth_subtitle">Point your camera at your election QR pass or enter your key below</string>
     <string name="auth_scanner_hint">Align QR code inside frame</string>
     <string name="auth_camera_permission_needed">Camera permission lets you scan your QR voter pass automatically.</string>
@@ -12,8 +18,7 @@
     <string name="auth_manual_key_placeholder">BOTO-XXXX-XXXX-XXXX</string>
     <string name="auth_verify_button">Verify &amp; Enter Booth</string>
     <string name="auth_verifying">Verifying voter pass…</string>
-    <string name="auth_config_missing_title">Supabase Setup Required</string>
-    <string name="auth_config_missing_body">Set SUPABASE_URL and SUPABASE_ANON_KEY in the AI Studio Secrets panel to connect to your live election.</string>
+    <string name="auth_switch_google">Sign Out</string>
 
     <!-- Screen 2: Ballot Booth -->
     <string name="ballot_step_progress">Step %1$d of %2$d</string>
@@ -38,7 +43,7 @@
     <string name="results_cast_at_label">Recorded At</string>
     <string name="results_unlocks_in">Results unlock in</string>
     <string name="results_refresh">Refresh Status</string>
-    <string name="results_sign_out">Switch Voter Key</string>
+    <string name="results_sign_out">Switch Account</string>
     <string name="results_unlocked_title">Official BOTO Results</string>
     <string name="results_overview_turnout">Turnout</string>
     <string name="results_overview_ballots">Ballots Cast</string>

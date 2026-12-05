@@ -1,10 +1,8 @@
 package com.example.ui
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.SupabaseVoterClient
-import com.example.data.VoterSessionStore
+import com.example.data.FirebaseVoterRepository
 import com.example.model.BallotPositionSubmission
 import com.example.model.BoothContextResponse
 import com.example.model.ElectionInfo
@@ -27,17 +25,17 @@ enum class VoterDestination {
 }
 
 data class VoterUiState(
-    val isSupabaseConfigured: Boolean = true,
     val isCheckingSession: Boolean = true,
     val destination: VoterDestination = VoterDestination.AUTH,
+    val signedInEmail: String? = null,
 
-    // Screen 1: Auth
+    // Screen 1: QR Pass & Key Entry
     val manualKeyInput: String = "",
     val isAuthenticating: Boolean = false,
     val authError: String? = null,
 
-    // Active voter session
-    val voterJwt: String? = null,
+    // Active voter pass & election state
+    val keyHash: String? = null,
     val voterStatus: VoterStatusInfo? = null,
     val election: ElectionInfo? = null,
     val positions: List<PositionInfo> = emptyList(),
@@ -59,18 +57,17 @@ data class VoterUiState(
     val expandedBreakdownPositions: Set<String> = emptySet()
 )
 
-class VoterViewModel(application: Application) : AndroidViewModel(application) {
+class VoterViewModel(
+    private val repository: FirebaseVoterRepository,
+    private val currentUserId: String,
+    signedInEmail: String?
+) : ViewModel() {
 
-    private val client = SupabaseVoterClient()
-    private val sessionStore = VoterSessionStore(application)
-
-    private val _uiState = MutableStateFlow(
-        VoterUiState(isSupabaseConfigured = client.isConfigured())
-    )
+    private val _uiState = MutableStateFlow(VoterUiState(signedInEmail = signedInEmail))
     val uiState: StateFlow<VoterUiState> = _uiState.asStateFlow()
 
     init {
-        restorePersistedSession()
+        restoreClaimedSession()
         startCountdownTicker()
     }
 
@@ -90,7 +87,6 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
                             isCountdownUrgent = remaining in 1L..300_000L
                         )
                     }
-                    // Auto-refresh results once the server deadline passes while on Results screen.
                     if (remaining <= 0L &&
                         state.destination == VoterDestination.RESULTS &&
                         state.officialResults?.unlocked == false &&
@@ -104,20 +100,21 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun restorePersistedSession() {
+    private fun restoreClaimedSession() {
         viewModelScope.launch {
-            if (!client.isConfigured()) {
-                _uiState.update {
-                    it.copy(isCheckingSession = false, isSupabaseConfigured = false)
+            val result = repository.findClaimedSession(currentUserId)
+            result.fold(
+                onSuccess = { ctx ->
+                    if (ctx == null || !ctx.ok || ctx.election == null || ctx.voter == null) {
+                        _uiState.update { it.copy(isCheckingSession = false) }
+                    } else {
+                        applyBoothContext(ctx)
+                    }
+                },
+                onFailure = {
+                    _uiState.update { it.copy(isCheckingSession = false) }
                 }
-                return@launch
-            }
-            val saved = sessionStore.getCurrentSession()
-            if (saved == null) {
-                _uiState.update { it.copy(isCheckingSession = false) }
-                return@launch
-            }
-            loadBoothAndRoute(saved.accessToken)
+            )
         }
     }
 
@@ -135,26 +132,25 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _uiState.update { it.copy(isAuthenticating = true, authError = null) }
-            val result = client.authenticateVoterKey(trimmed, source)
+            val result = repository.verifyAndClaimVoterKey(trimmed, source)
             result.fold(
-                onSuccess = { auth ->
-                    if (!auth.ok || auth.accessToken.isNullOrBlank() || auth.election == null) {
+                onSuccess = { ctx ->
+                    if (!ctx.ok || ctx.election == null || ctx.voter == null) {
                         _uiState.update {
                             it.copy(
                                 isAuthenticating = false,
-                                authError = auth.message ?: "Authentication failed."
+                                authError = ctx.message ?: "Unable to verify voter key."
                             )
                         }
                         return@fold
                     }
-                    sessionStore.saveSession(auth.accessToken, auth.election.id)
-                    loadBoothAndRoute(auth.accessToken)
+                    applyBoothContext(ctx)
                 },
                 onFailure = { error ->
                     _uiState.update {
                         it.copy(
                             isAuthenticating = false,
-                            authError = error.message ?: "Unable to verify voter key."
+                            authError = error.localizedMessage ?: "Unable to verify voter key."
                         )
                     }
                 }
@@ -162,37 +158,7 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun loadBoothAndRoute(voterJwt: String) {
-        val boothResult = client.fetchBoothContext(voterJwt)
-        boothResult.fold(
-            onSuccess = { ctx ->
-                if (!ctx.ok || ctx.election == null || ctx.voter == null) {
-                    sessionStore.clearSession()
-                    _uiState.update {
-                        it.copy(
-                            isCheckingSession = false,
-                            isAuthenticating = false,
-                            destination = VoterDestination.AUTH,
-                            authError = ctx.message ?: "Voter session expired. Please scan again."
-                        )
-                    }
-                    return@fold
-                }
-                applyBoothContext(voterJwt, ctx)
-            },
-            onFailure = { error ->
-                _uiState.update {
-                    it.copy(
-                        isCheckingSession = false,
-                        isAuthenticating = false,
-                        authError = error.message ?: "Network error while loading election."
-                    )
-                }
-            }
-        )
-    }
-
-    private fun applyBoothContext(voterJwt: String, ctx: BoothContextResponse) {
+    private fun applyBoothContext(ctx: BoothContextResponse) {
         val election = ctx.election!!
         val voter = ctx.voter!!
         val serverNowMs = TimeUtils.parseIsoMillis(ctx.serverNow)
@@ -218,7 +184,7 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
                 isAuthenticating = false,
                 authError = null,
                 destination = nextDestination,
-                voterJwt = voterJwt,
+                keyHash = voter.keyHash,
                 voterStatus = voter,
                 election = election,
                 positions = ctx.positions,
@@ -318,8 +284,8 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
 
     fun castFinalBallot() {
         val state = _uiState.value
-        val jwt = state.voterJwt ?: return
-        val electionId = state.election?.id ?: return
+        val keyHash = state.keyHash ?: return
+        val election = state.election ?: return
         if (state.isSubmittingBallot) return
 
         val submissions = state.positions.map { pos ->
@@ -333,7 +299,7 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmittingBallot = true, ballotError = null) }
-            val res = client.castRankedBallot(jwt, electionId, submissions)
+            val res = repository.castRankedBallot(keyHash, election, submissions)
             res.fold(
                 onSuccess = { cast ->
                     if (!cast.ok) {
@@ -382,7 +348,8 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         it.copy(
                             isSubmittingBallot = false,
-                            ballotError = error.message ?: "Network error while casting ballot."
+                            showReviewSheet = false,
+                            ballotError = error.localizedMessage ?: "Network error while casting ballot."
                         )
                     }
                 }
@@ -391,17 +358,14 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun refreshResults() {
-        val state = _uiState.value
-        val jwt = state.voterJwt ?: return
-        val electionId = state.election?.id ?: return
-
+        val electionId = _uiState.value.election?.id ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingResults = true, resultsError = null) }
-            val result = client.fetchOfficialResults(jwt, electionId)
+            val result = repository.fetchOfficialResults(electionId)
             result.fold(
                 onSuccess = { response ->
                     val serverNowMs = TimeUtils.parseIsoMillis(response.serverNow)
-                    val offset = if (serverNowMs != null) serverNowMs - System.currentTimeMillis() else state.serverOffsetMs
+                    val offset = if (serverNowMs != null) serverNowMs - System.currentTimeMillis() else _uiState.value.serverOffsetMs
                     _uiState.update {
                         it.copy(
                             isLoadingResults = false,
@@ -415,7 +379,7 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         it.copy(
                             isLoadingResults = false,
-                            resultsError = error.message ?: "Unable to check official results."
+                            resultsError = error.localizedMessage ?: "Unable to check official results."
                         )
                     }
                 }
@@ -431,19 +395,6 @@ class VoterViewModel(application: Application) : AndroidViewModel(application) {
                 state.expandedBreakdownPositions + positionId
             }
             state.copy(expandedBreakdownPositions = next)
-        }
-    }
-
-    fun signOutVoter() {
-        viewModelScope.launch {
-            sessionStore.clearSession()
-            _uiState.update {
-                VoterUiState(
-                    isSupabaseConfigured = client.isConfigured(),
-                    isCheckingSession = false,
-                    destination = VoterDestination.AUTH
-                )
-            }
         }
     }
 }
