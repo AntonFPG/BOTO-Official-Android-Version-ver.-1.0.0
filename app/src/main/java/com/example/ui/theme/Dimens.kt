@@ -15,23 +15,26 @@ object BotoSpacing {
 
 object BotoDimens {
     val TouchTargetMin = 48.dp
-    val ButtonMinHeight = 48.dp
+    val ButtonMinHeight = 50.dp
     val BorderThin = 1.dp
-    val BorderSelected = 2.dp
-    val IconSmall = 16.dp
+    val BorderSelected = 1.5.dp
+    val IconSmall = 15.dp
     val IconMedium = 18.dp
-    val IconLarge = 34.dp
-    val AvatarBadgeSize = 64.dp
-    val RankPillSize = 42.dp
+    val IconLarge = 28.dp
+    val AvatarBadgeSize = 56.dp
+    val RankPillSize = 40.dp
     val ResultRankPillSize = 36.dp
-    val MaxFormWidth = 560.dp
-    val MaxContentWidth = 640.dp
-    val MaxGateCardWidth = 460.dp
+    val MaxFormWidth = 540.dp
+    val MaxContentWidth = 620.dp
+    val MaxGateCardWidth = 440.dp
     val ButtonVerticalPadding = 12.dp
-    val ProgressBarHeight = 6.dp
-    val IndicatorBarHeight = 5.dp
-    val ReticleStrokeWidth = 3.dp
-    val ReticleCornerLength = 26.dp
-    val ScannerMinHeight = 180.dp
-    val ScannerMaxHeight = 280.dp
+    val ProgressBarHeight = 3.dp
+    val IndicatorBarHeight = 4.dp
+    val ReticleStrokeWidth = 2.5.dp
+    val ReticleCornerLength = 24.dp
+    val ScannerMinHeight = 190.dp
+    val ScannerMaxHeight = 290.dp
+    val FloatingHeaderRadius = 20.dp
+    val FloatingHeaderFallbackOffset = 88.dp
+    val FloatingDockFallbackOffset = 84.dp
 }

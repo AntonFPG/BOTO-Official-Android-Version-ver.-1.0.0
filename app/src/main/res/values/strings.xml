@@ -72,4 +72,9 @@
     <string name="results_end_confirm_button">Confirm - End Results</string>
     <string name="results_ending_progress">Ending results…</string>
     <string name="results_back_button">Back</string>
+    <string name="gate_brand_eyebrow">BOTO VOTING SYSTEM</string>
+    <string name="auth_device_ready">Device Ready</string>
+    <string name="auth_checking_device">Verifying</string>
+    <string name="ballot_election_id_format">ID %1$s</string>
+    <string name="results_election_id_label">Election ID</string>
 </resources>

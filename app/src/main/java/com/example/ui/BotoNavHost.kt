@@ -29,6 +29,7 @@ import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BallotScreen
 import com.example.ui.screens.DeviceLockedScreen
 import com.example.ui.screens.ResultsScreen
+import com.example.ui.theme.BotoDimens
 import com.example.ui.theme.BotoSpacing
 
 const val ROUTE_AUTH = "auth"
@@ -63,10 +64,13 @@ fun BotoNavHost(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
             ) {
-                CircularProgressIndicator()
+                CircularProgressIndicator(
+                    strokeWidth = BotoDimens.BorderSelected,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 Text(
                     text = stringResource(R.string.session_verifying),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

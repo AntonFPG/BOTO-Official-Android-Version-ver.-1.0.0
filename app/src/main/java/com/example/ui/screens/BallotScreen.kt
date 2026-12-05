@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,11 +43,8 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,26 +52,37 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.CandidateInfo
 import com.example.model.PositionBallotDraft
 import com.example.model.PositionInfo
 import com.example.ui.VoterUiState
 import com.example.ui.components.BotoErrorBanner
+import com.example.ui.components.BotoFloatingBottomDock
+import com.example.ui.components.BotoFloatingHeader
 import com.example.ui.components.BotoPrimaryButton
 import com.example.ui.components.BotoSecondaryButton
+import com.example.ui.components.BotoStatusPill
+import com.example.ui.components.BotoTonalIconButton
 import com.example.ui.components.CountdownChip
 import com.example.ui.components.TeamBadge
 import com.example.ui.theme.BotoDimens
 import com.example.ui.theme.BotoSpacing
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.TABULAR_NUMERALS
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -96,238 +104,225 @@ fun BallotScreen(
         onPreviousStep()
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
+    var floatingHeaderHeightPx by remember { mutableIntStateOf(0) }
+    var floatingDockHeightPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val headerOffsetDp = with(density) { floatingHeaderHeightPx.toDp() }
+        .coerceAtLeast(BotoDimens.FloatingHeaderFallbackOffset)
+    val dockOffsetDp = with(density) { floatingDockHeightPx.toDp() }
+        .coerceAtLeast(BotoDimens.FloatingDockFallbackOffset)
+
+    val stepProgressText = if (positions.isNotEmpty()) {
+        stringResource(R.string.ballot_step_progress, state.currentStepIndex + 1, positions.size)
+    } else {
+        null
+    }
+    val electionIdBadge = state.election?.id
+        ?.takeIf { it.isNotBlank() }
+        ?.let { stringResource(R.string.ballot_election_id_format, it) }
+    val stepFraction = if (positions.isNotEmpty()) {
+        (state.currentStepIndex + 1).toFloat() / positions.size.toFloat()
+    } else {
+        null
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        if (currentPosition == null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(BotoSpacing.XLarge),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.Small),
-                    verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+                Text(
+                    text = stringResource(R.string.ballot_no_positions),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            val draft = state.draftsByPosition[currentPosition.id] ?: PositionBallotDraft()
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = BotoDimens.MaxContentWidth)
+                    .align(Alignment.TopCenter),
+                contentPadding = PaddingValues(
+                    start = BotoSpacing.Medium,
+                    end = BotoSpacing.Medium,
+                    top = headerOffsetDp + BotoSpacing.Small,
+                    bottom = dockOffsetDp + BotoSpacing.Large
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = BotoSpacing.XSmall),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = currentPosition.title,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        if (currentPosition.description.isNotBlank()) {
                             Text(
-                                text = state.election?.title.orEmpty(),
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (positions.isNotEmpty()) {
-                                    stringResource(
-                                        R.string.ballot_step_progress,
-                                        state.currentStepIndex + 1,
-                                        positions.size
-                                    )
-                                } else {
-                                    ""
-                                },
-                                style = MaterialTheme.typography.labelMedium,
+                                text = currentPosition.description,
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
                         ) {
-                            if (state.countdownText.isNotBlank()) {
-                                CountdownChip(
-                                    label = state.countdownText,
-                                    isUrgent = state.isCountdownUrgent
-                                )
-                            }
-                            IconButton(
-                                onClick = onSignOut,
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .testTag("ballot_sign_out_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Logout,
-                                    contentDescription = stringResource(R.string.results_logout)
-                                )
-                            }
-                        }
-                    }
-                    if (positions.isNotEmpty()) {
-                        LinearProgressIndicator(
-                            progress = { (state.currentStepIndex + 1).toFloat() / positions.size.toFloat() },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(BotoDimens.ProgressBarHeight)
-                                .clip(CircleShape)
-                        )
-                    }
-                }
-            }
-        },
-        bottomBar = {
-            if (currentPosition != null) {
-                val draft = state.draftsByPosition[currentPosition.id] ?: PositionBallotDraft()
-                val isStepComplete = draft.isComplete(currentPosition.candidates.size)
-                val isLastStep = state.currentStepIndex >= positions.lastIndex
-
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.Small)
-                            .height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (state.currentStepIndex > 0) {
-                            BotoSecondaryButton(
-                                text = stringResource(R.string.ballot_previous),
-                                onClick = onPreviousStep,
-                                leadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight()
-                                    .testTag("ballot_previous_button")
-                            )
-                        }
-
-                        BotoPrimaryButton(
-                            text = if (isLastStep) {
-                                stringResource(R.string.ballot_review)
-                            } else {
-                                stringResource(R.string.ballot_next)
-                            },
-                            onClick = onNextOrReview,
-                            enabled = isStepComplete && !state.isSubmittingBallot,
-                            trailingIcon = if (isLastStep) {
-                                Icons.Outlined.VerifiedUser
-                            } else {
-                                Icons.AutoMirrored.Outlined.ArrowForward
-                            },
-                            modifier = Modifier
-                                .weight(1.35f)
-                                .fillMaxHeight()
-                                .testTag("ballot_next_or_review_button")
-                        )
-                    }
-                }
-            }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            if (currentPosition == null) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(BotoSpacing.XLarge),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.ballot_no_positions),
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-            } else {
-                val draft = state.draftsByPosition[currentPosition.id] ?: PositionBallotDraft()
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = BotoDimens.MaxContentWidth)
-                        .align(Alignment.TopCenter),
-                    contentPadding = PaddingValues(
-                        horizontal = BotoSpacing.Medium,
-                        vertical = BotoSpacing.Medium
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
-                ) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)) {
                             Text(
-                                text = currentPosition.title,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = MaterialTheme.colorScheme.onBackground
+                                text = stringResource(R.string.ballot_rank_instruction),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.align(Alignment.CenterVertically)
                             )
-                            if (currentPosition.description.isNotBlank()) {
-                                Text(
-                                    text = currentPosition.description,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+                            AnimatedVisibility(
+                                visible = draft.rankedCandidateIds.isNotEmpty() || draft.isAbstain
                             ) {
-                                Text(
-                                    text = stringResource(R.string.ballot_rank_instruction),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.align(Alignment.CenterVertically)
-                                )
-                                if (draft.rankedCandidateIds.isNotEmpty() || draft.isAbstain) {
-                                    TextButton(
-                                        onClick = { onClearRanks(currentPosition.id) },
-                                        modifier = Modifier
-                                            .align(Alignment.CenterVertically)
-                                            .defaultMinSize(minHeight = BotoDimens.TouchTargetMin)
-                                            .testTag("clear_ranks_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Refresh,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(BotoDimens.IconSmall)
-                                        )
-                                        Spacer(modifier = Modifier.width(BotoSpacing.XSmall))
-                                        Text(stringResource(R.string.ballot_clear_ranks))
-                                    }
+                                TextButton(
+                                    onClick = { onClearRanks(currentPosition.id) },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = BotoDimens.TouchTargetMin)
+                                        .testTag("clear_ranks_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(BotoDimens.IconSmall)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.ballot_clear_ranks),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
                                 }
                             }
                         }
                     }
+                }
 
-                    item {
-                        AnimatedVisibility(visible = state.ballotError != null) {
-                            BotoErrorBanner(message = state.ballotError.orEmpty())
-                        }
+                item {
+                    AnimatedVisibility(visible = state.ballotError != null) {
+                        BotoErrorBanner(message = state.ballotError.orEmpty())
                     }
+                }
 
-                    items(currentPosition.candidates, key = { it.id }) { candidate ->
-                        val rankIndex = draft.rankedCandidateIds.indexOf(candidate.id)
-                        val rankNumber = if (rankIndex >= 0) rankIndex + 1 else null
-                        CandidateRankCard(
-                            candidate = candidate,
-                            rankNumber = rankNumber,
-                            isDimmed = draft.isAbstain,
-                            onClick = { onToggleCandidateRank(currentPosition.id, candidate.id) }
+                items(currentPosition.candidates, key = { it.id }) { candidate ->
+                    val rankIndex = draft.rankedCandidateIds.indexOf(candidate.id)
+                    val rankNumber = if (rankIndex >= 0) rankIndex + 1 else null
+                    CandidateRankCard(
+                        candidate = candidate,
+                        rankNumber = rankNumber,
+                        isDimmed = draft.isAbstain,
+                        onClick = { onToggleCandidateRank(currentPosition.id, candidate.id) }
+                    )
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(BotoSpacing.XSmall))
+                    AbstainCard(
+                        isSelected = draft.isAbstain,
+                        onClick = { onToggleAbstain(currentPosition.id) }
+                    )
+                }
+            }
+        }
+
+        // Unified Floating Pill Header with Election ID and integrated slim progress bar
+        BotoFloatingHeader(
+            title = state.election?.title.orEmpty(),
+            monoBadge = electionIdBadge,
+            statusLabel = stepProgressText,
+            statusDotColor = if (positions.isNotEmpty()) MaterialTheme.colorScheme.primary else null,
+            progress = stepFraction,
+            headerTestTag = "ballot_floating_header",
+            trailingContent = {
+                if (state.countdownText.isNotBlank()) {
+                    CountdownChip(
+                        label = state.countdownText,
+                        isUrgent = state.isCountdownUrgent
+                    )
+                }
+                BotoTonalIconButton(
+                    icon = Icons.AutoMirrored.Outlined.Logout,
+                    contentDescription = stringResource(R.string.results_logout),
+                    onClick = onSignOut,
+                    modifier = Modifier.testTag("ballot_sign_out_button")
+                )
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .widthIn(max = BotoDimens.MaxContentWidth)
+                .onSizeChanged { floatingHeaderHeightPx = it.height }
+        )
+
+        // Floating Bottom Action Dock matching top header geometry
+        if (currentPosition != null) {
+            val draft = state.draftsByPosition[currentPosition.id] ?: PositionBallotDraft()
+            val isStepComplete = draft.isComplete(currentPosition.candidates.size)
+            val isLastStep = state.currentStepIndex >= positions.lastIndex
+
+            BotoFloatingBottomDock(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .widthIn(max = BotoDimens.MaxContentWidth)
+                    .onSizeChanged { floatingDockHeightPx = it.height }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
+                    horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (state.currentStepIndex > 0) {
+                        BotoSecondaryButton(
+                            text = stringResource(R.string.ballot_previous),
+                            onClick = onPreviousStep,
+                            leadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("ballot_previous_button")
                         )
                     }
 
-                    item {
-                        Spacer(modifier = Modifier.height(BotoSpacing.XSmall))
-                        AbstainCard(
-                            isSelected = draft.isAbstain,
-                            onClick = { onToggleAbstain(currentPosition.id) }
-                        )
-                    }
+                    BotoPrimaryButton(
+                        text = if (isLastStep) {
+                            stringResource(R.string.ballot_review)
+                        } else {
+                            stringResource(R.string.ballot_next)
+                        },
+                        onClick = onNextOrReview,
+                        enabled = isStepComplete && !state.isSubmittingBallot,
+                        trailingIcon = if (isLastStep) {
+                            Icons.Outlined.VerifiedUser
+                        } else {
+                            Icons.AutoMirrored.Outlined.ArrowForward
+                        },
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .fillMaxHeight()
+                            .testTag("ballot_next_or_review_button")
+                    )
                 }
             }
         }
@@ -341,6 +336,7 @@ fun BallotScreen(
             containerColor = MaterialTheme.colorScheme.surface
         ) {
             BallotReviewContent(
+                electionIdBadge = electionIdBadge,
                 positions = state.positions,
                 drafts = state.draftsByPosition,
                 isSubmitting = state.isSubmittingBallot,
@@ -360,13 +356,17 @@ private fun CandidateRankCard(
 ) {
     val isRanked = rankNumber != null
     val borderColor by animateColorAsState(
-        targetValue = if (isRanked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        targetValue = if (isRanked) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+        },
         animationSpec = spring(),
         label = "candidateBorder"
     )
     val cardColor by animateColorAsState(
         targetValue = if (isRanked) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
         } else {
             MaterialTheme.colorScheme.surface
         },
@@ -382,7 +382,7 @@ private fun CandidateRankCard(
             .clickable(onClick = onClick)
             .testTag("candidate_card_${candidate.id}"),
         shape = MaterialTheme.shapes.medium,
-        color = if (isDimmed) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else cardColor,
+        color = if (isDimmed) MaterialTheme.colorScheme.surface.copy(alpha = 0.45f) else cardColor,
         border = BorderStroke(
             if (isRanked) BotoDimens.BorderSelected else BotoDimens.BorderThin,
             borderColor
@@ -391,34 +391,57 @@ private fun CandidateRankCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(BotoSpacing.Medium),
+                .padding(horizontal = BotoSpacing.Medium, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Rank Pill
+            // Precision Ordinal Pill
             Surface(
                 modifier = Modifier.size(BotoDimens.RankPillSize),
                 shape = CircleShape,
-                color = if (isRanked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                color = if (isRanked) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                },
+                border = if (isRanked) {
+                    null
+                } else {
+                    BorderStroke(
+                        BotoDimens.BorderThin,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                    )
+                }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = if (rankNumber != null) ordinalLabel(rankNumber) else "—",
-                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = MonoFontFamily,
+                            fontFeatureSettings = TABULAR_NUMERALS
+                        ),
                         fontWeight = FontWeight.Bold,
-                        color = if (isRanked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (isRanked) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = candidate.fullName,
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = if (isDimmed) {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
                 )
                 TeamBadge(team = candidate.team)
                 if (candidate.platformSummary.isNotBlank()) {
@@ -440,6 +463,25 @@ private fun AbstainCard(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.tertiary
+        } else {
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.75f)
+        },
+        animationSpec = spring(),
+        label = "abstainBorder"
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (isSelected) {
+            MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+        },
+        animationSpec = spring(),
+        label = "abstainContainer"
+    )
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -448,25 +490,41 @@ private fun AbstainCard(
             .clickable(onClick = onClick)
             .testTag("abstain_toggle"),
         shape = MaterialTheme.shapes.medium,
-        color = if (isSelected) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
+        color = containerColor,
         border = BorderStroke(
             width = if (isSelected) BotoDimens.BorderSelected else BotoDimens.BorderThin,
-            color = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline
+            color = borderColor
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(BotoSpacing.Medium),
+                .padding(horizontal = BotoSpacing.Medium, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Icon(
-                imageVector = if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.DoNotDisturbAlt,
-                contentDescription = null,
-                tint = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Column(modifier = Modifier.weight(1f)) {
+            Surface(
+                modifier = Modifier.size(BotoDimens.RankPillSize),
+                shape = CircleShape,
+                color = if (isSelected) {
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.DoNotDisturbAlt,
+                        contentDescription = null,
+                        tint = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(BotoDimens.IconMedium)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = stringResource(R.string.ballot_abstain_title),
                     style = MaterialTheme.typography.titleSmall,
@@ -484,6 +542,7 @@ private fun AbstainCard(
 
 @Composable
 private fun BallotReviewContent(
+    electionIdBadge: String?,
     positions: List<PositionInfo>,
     drafts: Map<String, PositionBallotDraft>,
     isSubmitting: Boolean,
@@ -495,31 +554,41 @@ private fun BallotReviewContent(
             .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
-            .padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.Small),
+            .padding(horizontal = BotoSpacing.Large, vertical = BotoSpacing.Small),
         verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
     ) {
-        Text(
-            text = stringResource(R.string.ballot_review_title),
-            style = MaterialTheme.typography.headlineSmall
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!electionIdBadge.isNullOrBlank()) {
+                BotoStatusPill(text = electionIdBadge)
+            }
+            Text(
+                text = stringResource(R.string.ballot_review_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
+                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                border = BorderStroke(
+                    BotoDimens.BorderThin,
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.3f)
+                )
             ) {
                 Text(
                     text = stringResource(R.string.ballot_review_warning),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(BotoSpacing.Medium)
+                    modifier = Modifier.padding(14.dp)
                 )
             }
 
@@ -530,23 +599,27 @@ private fun BallotReviewContent(
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
+                    border = BorderStroke(
+                        BotoDimens.BorderThin,
+                        MaterialTheme.colorScheme.outline.copy(alpha = 0.75f)
+                    )
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(BotoSpacing.Medium),
-                        verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = pos.title,
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         if (draft.isAbstain) {
                             Text(
                                 text = stringResource(R.string.ballot_abstained_label),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.tertiary,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -556,17 +629,21 @@ private fun BallotReviewContent(
                                 if (cand != null) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Text(
                                             text = ordinalLabel(idx + 1),
-                                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                                            color = MaterialTheme.colorScheme.primary,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = MonoFontFamily,
+                                                fontFeatureSettings = TABULAR_NUMERALS
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = cand.fullName,
                                             style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.weight(1f)
                                         )
                                         if (cand.team != null) {
@@ -585,7 +662,7 @@ private fun BallotReviewContent(
             }
         }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
 
         Row(
             modifier = Modifier

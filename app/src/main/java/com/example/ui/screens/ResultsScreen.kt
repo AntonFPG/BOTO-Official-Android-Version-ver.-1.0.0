@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,14 +40,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -57,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -75,13 +73,18 @@ import com.example.model.PositionResults
 import com.example.model.TeamStanding
 import com.example.ui.VoterUiState
 import com.example.ui.components.BotoErrorBanner
+import com.example.ui.components.BotoFloatingHeader
 import com.example.ui.components.BotoPrimaryButton
 import com.example.ui.components.BotoScrollableCenteredStage
 import com.example.ui.components.BotoSecondaryButton
+import com.example.ui.components.BotoSectionCard
+import com.example.ui.components.BotoStatusPill
+import com.example.ui.components.BotoTonalIconButton
 import com.example.ui.components.TeamBadge
 import com.example.ui.theme.BotoDimens
 import com.example.ui.theme.BotoSpacing
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.TABULAR_NUMERALS
 import com.example.ui.util.TimeUtils
 import com.example.ui.util.parseSafeTeamColor
 import java.util.Locale
@@ -129,7 +132,7 @@ fun ResultsScreen(
     var floatingHeaderHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     val floatingHeaderOffsetDp = with(density) { floatingHeaderHeightPx.toDp() }
-        .coerceAtLeast(88.dp)
+        .coerceAtLeast(BotoDimens.FloatingHeaderFallbackOffset)
 
     Box(
         modifier = Modifier
@@ -143,7 +146,11 @@ fun ResultsScreen(
         ) {
             when {
                 state.isLoadingResults && results == null -> {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                    CircularProgressIndicator(
+                        strokeWidth = BotoDimens.BorderSelected,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
                 }
 
                 !isUnlocked -> {
@@ -170,139 +177,40 @@ fun ResultsScreen(
             }
         }
 
-        FloatingResultsHeader(
-            electionTitle = electionTitle,
-            voterEmail = state.signedInEmail,
-            isUnlocked = isUnlocked,
-            onLogoutClick = { onShowLogoutDialog(true) },
+        // Unified Floating Pill Header
+        BotoFloatingHeader(
+            title = electionTitle,
+            statusLabel = if (isUnlocked) {
+                stringResource(R.string.results_unlocked_title)
+            } else {
+                stringResource(R.string.results_locked_title)
+            },
+            statusDotColor = if (isUnlocked) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.tertiary
+            },
+            statusTextColor = if (isUnlocked) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            secondaryMeta = state.signedInEmail,
+            headerTestTag = "results_floating_header",
+            trailingContent = {
+                BotoTonalIconButton(
+                    icon = Icons.AutoMirrored.Outlined.Logout,
+                    contentDescription = stringResource(R.string.results_logout),
+                    onClick = { onShowLogoutDialog(true) },
+                    modifier = Modifier.testTag("switch_voter_button")
+                )
+            },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .widthIn(max = BotoDimens.MaxContentWidth)
                 .onSizeChanged { floatingHeaderHeightPx = it.height }
         )
-    }
-}
-
-@Composable
-private fun FloatingResultsHeader(
-    electionTitle: String,
-    voterEmail: String?,
-    isUnlocked: Boolean,
-    onLogoutClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .statusBarsPadding()
-            .padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.Small)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("results_floating_header"),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-            tonalElevation = 3.dp,
-            shadowElevation = 6.dp,
-            border = BorderStroke(
-                BotoDimens.BorderThin,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = BotoSpacing.Medium,
-                        end = BotoSpacing.Small,
-                        top = 10.dp,
-                        bottom = 10.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        text = electionTitle.ifBlank { stringResource(R.string.app_name) },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isUnlocked) {
-                                        MaterialTheme.colorScheme.secondary
-                                    } else {
-                                        MaterialTheme.colorScheme.tertiary
-                                    }
-                                )
-                        )
-                        Text(
-                            text = if (isUnlocked) {
-                                stringResource(R.string.results_unlocked_title)
-                            } else {
-                                stringResource(R.string.results_locked_title)
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isUnlocked) {
-                                MaterialTheme.colorScheme.secondary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            maxLines = 1
-                        )
-                        if (!voterEmail.isNullOrBlank()) {
-                            Text(
-                                text = "·",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                            )
-                            Text(
-                                text = voterEmail,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                ) {
-                    IconButton(
-                        onClick = onLogoutClick,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("switch_voter_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.Logout,
-                            contentDescription = stringResource(R.string.results_logout),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(BotoDimens.IconMedium)
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -326,10 +234,10 @@ private fun ResultsSessionDialog(
                 .testTag("results_logout_dialog"),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = 4.dp,
             border = BorderStroke(
                 BotoDimens.BorderThin,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
             )
         ) {
             Column(
@@ -338,28 +246,10 @@ private fun ResultsSessionDialog(
                     .padding(BotoSpacing.Large),
                 verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Schedule,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.results_closes_in_badge, remainingWindowText),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+                BotoStatusPill(
+                    text = stringResource(R.string.results_closes_in_badge, remainingWindowText),
+                    leadingIcon = Icons.Outlined.Schedule
+                )
 
                 Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)) {
                     Text(
@@ -423,7 +313,7 @@ private fun ResultsSessionDialog(
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
+                            .defaultMinSize(minHeight = BotoDimens.TouchTargetMin)
                             .testTag("dialog_cancel_button")
                     ) {
                         Text(
@@ -455,10 +345,10 @@ private fun EndResultsConfirmDialog(
                 .testTag("results_end_confirm_dialog"),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = 4.dp,
             border = BorderStroke(
                 BotoDimens.BorderThin,
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
             )
         ) {
             Column(
@@ -467,29 +357,13 @@ private fun EndResultsConfirmDialog(
                     .padding(BotoSpacing.Large),
                 verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.WarningAmber,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = stringResource(R.string.results_end_confirm_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                }
+                BotoStatusPill(
+                    text = stringResource(R.string.results_end_confirm_badge),
+                    leadingIcon = Icons.Outlined.WarningAmber,
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f),
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    useMonospace = false
+                )
 
                 Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)) {
                     Text(
@@ -513,6 +387,10 @@ private fun EndResultsConfirmDialog(
                         onClick = onConfirmEnd,
                         enabled = !isEnding,
                         shape = MaterialTheme.shapes.medium,
+                        elevation = ButtonDefaults.buttonElevation(
+                            defaultElevation = 0.dp,
+                            pressedElevation = 0.dp
+                        ),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.error,
                             contentColor = MaterialTheme.colorScheme.onError
@@ -529,7 +407,7 @@ private fun EndResultsConfirmDialog(
                         if (isEnding) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(BotoDimens.IconMedium),
-                                strokeWidth = BotoDimens.BorderSelected,
+                                strokeWidth = 2.dp,
                                 color = MaterialTheme.colorScheme.onError
                             )
                             Spacer(modifier = Modifier.width(BotoSpacing.Small))
@@ -569,34 +447,37 @@ private fun LockedReceiptView(
 ) {
     val voter = state.voterStatus
     val hasVoted = voter?.status == "voted"
+    val electionId = state.officialResults?.election?.id ?: state.election?.id
 
     BotoScrollableCenteredStage(
         modifier = modifier.padding(top = topOverlayPadding),
         maxCardWidth = BotoDimens.MaxFormWidth,
         horizontalPadding = BotoSpacing.Medium,
         verticalPadding = BotoSpacing.Large,
-        applySystemInsets = false
+        applySystemInsets = false,
+        showAtmosphere = true
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
-        ) {
+        BotoSectionCard {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(BotoSpacing.Large),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
             ) {
                 Surface(
                     shape = CircleShape,
                     color = if (hasVoted) {
-                        MaterialTheme.colorScheme.secondaryContainer
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
                     } else {
-                        MaterialTheme.colorScheme.primaryContainer
+                        MaterialTheme.colorScheme.surfaceVariant
                     },
+                    border = BorderStroke(
+                        BotoDimens.BorderThin,
+                        if (hasVoted) {
+                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        }
+                    ),
                     modifier = Modifier.size(BotoDimens.AvatarBadgeSize)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -606,7 +487,7 @@ private fun LockedReceiptView(
                             tint = if (hasVoted) {
                                 MaterialTheme.colorScheme.secondary
                             } else {
-                                MaterialTheme.colorScheme.primary
+                                MaterialTheme.colorScheme.onSurface
                             },
                             modifier = Modifier.size(BotoDimens.IconLarge)
                         )
@@ -615,7 +496,7 @@ private fun LockedReceiptView(
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = if (hasVoted) {
@@ -639,50 +520,38 @@ private fun LockedReceiptView(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(
+                            BotoDimens.BorderThin,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.75f)
+                        )
                     ) {
                         Column(
-                            modifier = Modifier.padding(BotoSpacing.Medium),
-                            verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.results_receipt_label),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
+                            ReceiptMetaRow(
+                                label = stringResource(R.string.results_receipt_label),
+                                value = voter.receiptCode.orEmpty(),
+                                emphasizeValue = true
+                            )
+                            if (!voter.votedAt.isNullOrBlank()) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                                 )
-                                Text(
-                                    text = voter.receiptCode.orEmpty(),
-                                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
-                                    color = MaterialTheme.colorScheme.secondary,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = TextAlign.End
+                                ReceiptMetaRow(
+                                    label = stringResource(R.string.results_cast_at_label),
+                                    value = TimeUtils.formatFriendlyTimestamp(voter.votedAt)
                                 )
                             }
-                            if (!voter.votedAt.isNullOrBlank()) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.results_cast_at_label),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Text(
-                                        text = TimeUtils.formatFriendlyTimestamp(voter.votedAt),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        textAlign = TextAlign.End
-                                    )
-                                }
+                            if (!electionId.isNullOrBlank()) {
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                                )
+                                ReceiptMetaRow(
+                                    label = stringResource(R.string.results_election_id_label),
+                                    value = electionId
+                                )
                             }
                         }
                     }
@@ -691,13 +560,17 @@ private fun LockedReceiptView(
                 if (state.countdownText.isNotBlank()) {
                     Surface(
                         shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                        border = BorderStroke(
+                            BotoDimens.BorderThin,
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.32f)
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(BotoSpacing.Medium),
+                            modifier = Modifier.padding(vertical = 14.dp, horizontal = BotoSpacing.Medium),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.results_unlocks_in),
@@ -707,7 +580,10 @@ private fun LockedReceiptView(
                             )
                             Text(
                                 text = state.countdownText,
-                                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = MonoFontFamily),
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = MonoFontFamily,
+                                    fontFeatureSettings = TABULAR_NUMERALS
+                                ),
                                 color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 textAlign = TextAlign.Center
                             )
@@ -735,6 +611,49 @@ private fun LockedReceiptView(
     }
 }
 
+@Composable
+private fun ReceiptMetaRow(
+    label: String,
+    value: String,
+    emphasizeValue: Boolean = false
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = if (emphasizeValue) {
+                MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = MonoFontFamily,
+                    fontFeatureSettings = TABULAR_NUMERALS
+                )
+            } else {
+                MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = MonoFontFamily,
+                    fontFeatureSettings = TABULAR_NUMERALS
+                )
+            },
+            color = if (emphasizeValue) {
+                MaterialTheme.colorScheme.secondary
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            fontWeight = if (emphasizeValue) FontWeight.Bold else FontWeight.Medium,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UnlockedResultsView(
@@ -755,21 +674,13 @@ private fun UnlockedResultsView(
             top = topOverlayPadding + BotoSpacing.Small,
             bottom = BotoSpacing.Large
         ),
-        verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Overview Summary Strip
         if (overview != null) {
             item {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
-                ) {
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(BotoSpacing.Medium)
-                    ) {
+                BotoSectionCard(contentPadding = PaddingValues(BotoSpacing.Medium)) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                         val totalAbstentions = results.positions.sumOf { it.abstentions }
                         val stackOverview = maxWidth < 340.dp || fontScale >= 1.35f
 
@@ -799,7 +710,8 @@ private fun UnlockedResultsView(
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+                                horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 OverviewMetric(
                                     label = stringResource(R.string.results_overview_turnout),
@@ -826,20 +738,15 @@ private fun UnlockedResultsView(
         // Team Standings Card
         if (results.teamStandings.isNotEmpty()) {
             item {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
-                ) {
+                BotoSectionCard(contentPadding = PaddingValues(BotoSpacing.Medium)) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(BotoSpacing.Medium),
-                        verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.results_team_standings),
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
@@ -874,17 +781,20 @@ private fun OverviewMetric(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily),
-            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = MonoFontFamily,
+                fontFeatureSettings = TABULAR_NUMERALS
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
@@ -895,29 +805,33 @@ private fun OverviewMetric(
 private fun TeamStandingChip(team: TeamStanding) {
     val accent = parseSafeTeamColor(team.colorHex, MaterialTheme.colorScheme.primary)
     Surface(
-        shape = MaterialTheme.shapes.small,
-        color = accent.copy(alpha = 0.12f),
-        border = BorderStroke(BotoDimens.BorderThin, accent.copy(alpha = 0.35f))
+        shape = CircleShape,
+        color = accent.copy(alpha = 0.10f),
+        border = BorderStroke(BotoDimens.BorderThin, accent.copy(alpha = 0.28f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = BotoSpacing.Small, vertical = BotoSpacing.XSmall),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(BotoSpacing.Small)
+                    .size(6.dp)
                     .clip(CircleShape)
                     .background(accent)
             )
             Text(
-                text = "${team.shortCode} • ${team.seatsWon} won",
+                text = "${team.shortCode} · ${team.seatsWon} won",
                 style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = String.format(Locale.US, "(%.3f)", team.avgBotoScore),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                text = String.format(Locale.US, "%.3f", team.avgBotoScore),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = MonoFontFamily,
+                    fontFeatureSettings = TABULAR_NUMERALS
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -930,25 +844,20 @@ private fun PositionResultsCard(
     isExpanded: Boolean,
     onToggleExpand: () -> Unit
 ) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
-    ) {
+    BotoSectionCard(contentPadding = PaddingValues(BotoSpacing.Medium)) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(BotoSpacing.Medium),
-            verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = position.title,
-                    style = MaterialTheme.typography.titleLarge
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${position.validBallots} valid ballots • ${position.abstentions} abstentions",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "${position.validBallots} valid ballots · ${position.abstentions} abstentions",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -958,12 +867,16 @@ private fun PositionResultsCard(
                 CandidateResultRow(candidate = candidate, isWinner = isWinner)
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
 
             TextButton(
                 onClick = onToggleExpand,
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = BotoDimens.TouchTargetMin)
                     .testTag("toggle_breakdown_${position.positionId}")
             ) {
                 Text(
@@ -971,17 +884,19 @@ private fun PositionResultsCard(
                         stringResource(R.string.results_hide_breakdown)
                     } else {
                         stringResource(R.string.results_show_breakdown)
-                    }
+                    },
+                    style = MaterialTheme.typography.labelMedium
                 )
-                Spacer(modifier = Modifier.width(BotoSpacing.XSmall))
+                Spacer(modifier = Modifier.width(6.dp))
                 Icon(
                     imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = null
+                    contentDescription = null,
+                    modifier = Modifier.size(BotoDimens.IconMedium)
                 )
             }
 
             AnimatedVisibility(visible = isExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     position.candidates.forEach { cand ->
                         CandidateBreakdownCard(candidate = cand)
                     }
@@ -1000,26 +915,39 @@ private fun CandidateResultRow(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = if (isWinner) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.42f)
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
         },
         border = BorderStroke(
             width = if (isWinner) BotoDimens.BorderSelected else BotoDimens.BorderThin,
-            color = if (isWinner) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline
+            color = if (isWinner) {
+                MaterialTheme.colorScheme.secondary.copy(alpha = 0.6f)
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+            }
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(BotoSpacing.Medium),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(
                 modifier = Modifier.size(BotoDimens.ResultRankPillSize),
                 shape = CircleShape,
-                color = if (isWinner) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant
+                color = if (isWinner) {
+                    MaterialTheme.colorScheme.secondary
+                } else {
+                    MaterialTheme.colorScheme.surface
+                },
+                border = if (isWinner) {
+                    null
+                } else {
+                    BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outlineVariant)
+                }
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (isWinner) {
@@ -1032,8 +960,12 @@ private fun CandidateResultRow(
                     } else {
                         Text(
                             text = "#${candidate.botoRank}",
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
-                            fontWeight = FontWeight.Bold
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MonoFontFamily,
+                                fontFeatureSettings = TABULAR_NUMERALS
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1041,22 +973,26 @@ private fun CandidateResultRow(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = candidate.fullName,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isWinner) {
                         Text(
                             text = "#${candidate.botoRank}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MonoFontFamily,
+                                fontFeatureSettings = TABULAR_NUMERALS
+                            ),
                             color = MaterialTheme.colorScheme.secondary
                         )
                     }
@@ -1067,8 +1003,15 @@ private fun CandidateResultRow(
             Column(horizontalAlignment = Alignment.End) {
                 Text(
                     text = String.format(Locale.US, "%.4f", candidate.botoScore),
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = MonoFontFamily),
-                    color = if (isWinner) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = MonoFontFamily,
+                        fontFeatureSettings = TABULAR_NUMERALS
+                    ),
+                    color = if (isWinner) {
+                        MaterialTheme.colorScheme.secondary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
                 )
                 Text(
                     text = stringResource(R.string.results_boto_score_label),
@@ -1084,17 +1027,22 @@ private fun CandidateResultRow(
 private fun CandidateBreakdownCard(candidate: CandidateResult) {
     Surface(
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        border = BorderStroke(
+            BotoDimens.BorderThin,
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(BotoSpacing.Medium),
-            verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "${candidate.fullName} — Indicator Breakdown",
-                style = MaterialTheme.typography.labelLarge
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface
             )
             IndicatorBar("MSS (Majority Support)", candidate.rawIndicators.mss)
             IndicatorBar("CS (Top-3 Consensus)", candidate.rawIndicators.cs)
@@ -1107,7 +1055,7 @@ private fun CandidateBreakdownCard(candidate: CandidateResult) {
 
 @Composable
 private fun IndicatorBar(label: String, value: Double) {
-    Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
@@ -1121,7 +1069,11 @@ private fun IndicatorBar(label: String, value: Double) {
             )
             Text(
                 text = String.format(Locale.US, "%.4f", value),
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = MonoFontFamily)
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = MonoFontFamily,
+                    fontFeatureSettings = TABULAR_NUMERALS
+                ),
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
         LinearProgressIndicator(
@@ -1129,7 +1081,10 @@ private fun IndicatorBar(label: String, value: Double) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(BotoDimens.IndicatorBarHeight)
-                .clip(CircleShape)
+                .clip(CircleShape),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+            strokeCap = StrokeCap.Round
         )
     }
 }
@@ -1144,14 +1099,15 @@ private fun ComparativeSummaryStrip(candidates: List<CandidateResult>) {
     val copelandWinner = candidates.maxByOrNull { it.comparative.copelandScore }?.fullName ?: "—"
     val irvWinner = candidates.firstOrNull { it.comparative.isIrvWinner }?.fullName ?: "—"
 
-    Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(R.string.results_comparative_methods),
-            style = MaterialTheme.typography.labelLarge
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface
         )
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
-            verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             MethodPill("Plurality", pluralityWinner)
             MethodPill("Borda", bordaWinner)
@@ -1164,15 +1120,8 @@ private fun ComparativeSummaryStrip(candidates: List<CandidateResult>) {
 
 @Composable
 private fun MethodPill(method: String, winner: String) {
-    Surface(
-        shape = MaterialTheme.shapes.extraSmall,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-    ) {
-        Text(
-            text = "$method: $winner",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.padding(horizontal = BotoSpacing.Small, vertical = BotoSpacing.XSmall)
-        )
-    }
+    BotoStatusPill(
+        text = "$method: $winner",
+        useMonospace = false
+    )
 }

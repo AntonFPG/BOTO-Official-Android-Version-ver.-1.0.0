@@ -6,13 +6,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HowToVote
-import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -30,15 +32,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.ui.attemptAutoSignIn
 import com.example.ui.components.BotoErrorBanner
 import com.example.ui.components.BotoPrimaryButton
 import com.example.ui.components.BotoScrollableCenteredStage
+import com.example.ui.components.BotoSectionCard
 import com.example.ui.onGoogleSignInClicked
 import com.example.ui.theme.BotoDimens
 import com.example.ui.theme.BotoSpacing
+import com.example.ui.theme.MonoFontFamily
 
 @Composable
 fun GoogleGateScreen(
@@ -70,72 +76,129 @@ fun GoogleGateScreen(
     BotoScrollableCenteredStage(
         maxCardWidth = BotoDimens.MaxGateCardWidth,
         horizontalPadding = BotoSpacing.Medium,
-        verticalPadding = BotoSpacing.Large
+        verticalPadding = BotoSpacing.Large,
+        showAtmosphere = true
     ) {
-        Surface(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(BotoSpacing.Large)
         ) {
+            // Minimalist institutional emblem + tracked eyebrow
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(BotoSpacing.Large),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        BotoDimens.BorderThin,
+                        MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    shadowElevation = 2.dp,
                     modifier = Modifier.size(BotoDimens.AvatarBadgeSize)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Outlined.HowToVote,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(BotoDimens.IconLarge)
                         )
                     }
                 }
+                Text(
+                    text = stringResource(R.string.gate_brand_eyebrow),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = MonoFontFamily,
+                        letterSpacing = 1.6.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
 
+            // Primary entry card with crisp editorial hierarchy
+            BotoSectionCard {
                 Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
-                ) {
-                    Text(
-                        text = stringResource(R.string.google_gate_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = stringResource(R.string.google_gate_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
                 ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.google_gate_title),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = stringResource(R.string.google_gate_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    AnimatedVisibility(visible = authError != null) {
+                        BotoErrorBanner(message = authError.orEmpty())
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    BotoPrimaryButton(
+                        text = stringResource(R.string.google_sign_in_button),
+                        onClick = {
+                            authError = null
+                            isLoading = true
+                            onGoogleSignInClicked(
+                                context = context,
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                onAuthSuccess = {
+                                    isLoading = false
+                                    onAuthSuccess()
+                                },
+                                onAuthError = { msg ->
+                                    isLoading = false
+                                    authError = msg
+                                },
+                                onAuthCancelled = { msg ->
+                                    isLoading = false
+                                    authError = msg
+                                }
+                            )
+                        },
+                        enabled = !isLoading && !isCheckingSilent,
+                        isLoading = isLoading || isCheckingSilent,
+                        loadingText = stringResource(R.string.google_sign_in_button),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("google_sign_in_button")
+                    )
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+                    )
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(BotoSpacing.Medium),
-                        horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.Top
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Shield,
+                            imageVector = Icons.Outlined.VerifiedUser,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(BotoDimens.IconMedium)
+                            modifier = Modifier
+                                .padding(top = 1.dp)
+                                .size(BotoDimens.IconSmall)
                         )
                         Text(
                             text = stringResource(R.string.google_sign_in_privacy),
@@ -145,41 +208,6 @@ fun GoogleGateScreen(
                         )
                     }
                 }
-
-                AnimatedVisibility(visible = authError != null) {
-                    BotoErrorBanner(message = authError.orEmpty())
-                }
-
-                BotoPrimaryButton(
-                    text = stringResource(R.string.google_sign_in_button),
-                    onClick = {
-                        authError = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            scope = scope,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                authError = msg
-                            },
-                            onAuthCancelled = { msg ->
-                                isLoading = false
-                                authError = msg
-                            }
-                        )
-                    },
-                    enabled = !isLoading && !isCheckingSilent,
-                    isLoading = isLoading || isCheckingSilent,
-                    loadingText = stringResource(R.string.google_sign_in_button),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("google_sign_in_button")
-                )
             }
         }
     }
