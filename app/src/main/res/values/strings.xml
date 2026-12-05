@@ -1,0 +1,52 @@
+<resources>
+    <string name="app_name">BOTO Vote</string>
+
+    <!-- Screen 1: Authentication -->
+    <string name="auth_title">Voter Sign-In</string>
+    <string name="auth_subtitle">Point your camera at your election QR pass or enter your key below</string>
+    <string name="auth_scanner_hint">Align QR code inside frame</string>
+    <string name="auth_camera_permission_needed">Camera permission lets you scan your QR voter pass automatically.</string>
+    <string name="auth_grant_camera">Enable Camera</string>
+    <string name="auth_or_divider">OR</string>
+    <string name="auth_manual_key_label">Manual Voter Key</string>
+    <string name="auth_manual_key_placeholder">BOTO-XXXX-XXXX-XXXX</string>
+    <string name="auth_verify_button">Verify &amp; Enter Booth</string>
+    <string name="auth_verifying">Verifying voter pass…</string>
+    <string name="auth_config_missing_title">Supabase Setup Required</string>
+    <string name="auth_config_missing_body">Set SUPABASE_URL and SUPABASE_ANON_KEY in the AI Studio Secrets panel to connect to your live election.</string>
+
+    <!-- Screen 2: Ballot Booth -->
+    <string name="ballot_step_progress">Step %1$d of %2$d</string>
+    <string name="ballot_rank_instruction">Tap candidates in order of preference (1st choice first), or choose Abstain.</string>
+    <string name="ballot_abstain_title">Abstain on this position</string>
+    <string name="ballot_abstain_subtitle">Record an intentional abstention without ranking candidates</string>
+    <string name="ballot_independent_team">Independent</string>
+    <string name="ballot_clear_ranks">Clear Ranks</string>
+    <string name="ballot_previous">Previous</string>
+    <string name="ballot_next">Next Position</string>
+    <string name="ballot_review">Review Ballot</string>
+    <string name="ballot_review_title">Confirm Final Ballot</string>
+    <string name="ballot_review_warning">Once cast, your ballot is locked and cannot be changed. Your choices remain strictly anonymous.</string>
+    <string name="ballot_cast_button">Cast Final Ballot</string>
+    <string name="ballot_casting">Recording ballot…</string>
+    <string name="ballot_abstained_label">Abstained</string>
+
+    <!-- Screen 3: Receipt & Time-Gated Results -->
+    <string name="results_locked_title">Ballot Recorded</string>
+    <string name="results_locked_subtitle">Official BOTO rankings are sealed until the polls close.</string>
+    <string name="results_receipt_label">Participation Receipt</string>
+    <string name="results_cast_at_label">Recorded At</string>
+    <string name="results_unlocks_in">Results unlock in</string>
+    <string name="results_refresh">Refresh Status</string>
+    <string name="results_sign_out">Switch Voter Key</string>
+    <string name="results_unlocked_title">Official BOTO Results</string>
+    <string name="results_overview_turnout">Turnout</string>
+    <string name="results_overview_ballots">Ballots Cast</string>
+    <string name="results_overview_abstentions">Abstentions</string>
+    <string name="results_team_standings">Team Standings</string>
+    <string name="results_show_breakdown">View BOTO Score Breakdown</string>
+    <string name="results_hide_breakdown">Hide Breakdown</string>
+    <string name="results_comparative_methods">Comparative Methods</string>
+    <string name="results_winner_badge">Official Winner</string>
+    <string name="results_boto_score_label">BOTO Score</string>
+</resources>
