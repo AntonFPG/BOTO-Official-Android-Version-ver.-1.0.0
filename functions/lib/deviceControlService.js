@@ -149,39 +149,52 @@ async function resetDeviceBindingCore(db, caller, input, nowMsProvider = () => D
     const targetUid = voterUid.trim();
     const claimId = `${electionId}_${targetUid}`;
     const claimRef = db.collection("vote_claims").doc(claimId);
-    const keysQuery = db
-        .collection("voter_keys")
-        .where("electionId", "==", electionId)
-        .where("scannedByUid", "==", targetUid)
-        .limit(5);
     const locksQuery = db
         .collection("device_locks")
-        .where("electionId", "==", electionId)
         .where("uid", "==", targetUid)
-        .limit(5);
+        .limit(10);
     const recentResetsQuery = db
         .collection("audit_logs")
         .where("eventType", "==", "device_binding_reset");
     return db.runTransaction(async (tx) => {
-        const [claimSnap, keysSnap, locksSnap, recentResetsSnap] = await Promise.all([
+        const [claimSnap, locksSnap, recentResetsSnap] = await Promise.all([
             tx.get(claimRef),
-            tx.get(keysQuery),
             tx.get(locksQuery),
             tx.get(recentResetsQuery),
         ]);
-        if (keysSnap.empty) {
-            throw new https_1.HttpsError("failed-precondition", "Voter key record not found for this election.");
-        }
-        const votedKeyDoc = keysSnap.docs.find((d) => d.data().status === "voted") ??
-            keysSnap.docs[0];
-        const keyData = votedKeyDoc.data();
-        if (keyData.status !== "voted" || !claimSnap.exists) {
+        if (!claimSnap.exists) {
             throw new https_1.HttpsError("failed-precondition", "Only voters whose key status is 'voted' can have their device lock removed.");
         }
         const claimData = claimSnap.data() ?? {};
+        const claimKeyHash = typeof claimData.keyHash === "string" && claimData.keyHash.length > 0
+            ? claimData.keyHash
+            : null;
+        let votedKeyDoc = null;
+        if (claimKeyHash) {
+            const candidateKeySnap = await tx.get(db.collection("voter_keys").doc(claimKeyHash));
+            if (candidateKeySnap.exists) {
+                votedKeyDoc = candidateKeySnap;
+            }
+        }
+        if (!votedKeyDoc) {
+            const fallbackKeysSnap = await tx.get(db
+                .collection("voter_keys")
+                .where("scannedByUid", "==", targetUid)
+                .limit(10));
+            votedKeyDoc =
+                fallbackKeysSnap.docs.find((d) => d.data().electionId === electionId && d.data().status === "voted") ?? null;
+        }
+        if (!votedKeyDoc) {
+            throw new https_1.HttpsError("failed-precondition", "Voter key record not found for this election.");
+        }
+        const keyData = votedKeyDoc.data() ?? {};
+        if (keyData.status !== "voted") {
+            throw new https_1.HttpsError("failed-precondition", "Only voters whose key status is 'voted' can have their device lock removed.");
+        }
+        const electionLocks = locksSnap.docs.filter((d) => d.data().electionId === electionId);
         const keyHashFromKey = typeof keyData.deviceHash === "string" ? keyData.deviceHash : null;
         const hashFromClaim = typeof claimData.deviceHash === "string" ? claimData.deviceHash : null;
-        const hashFromLockDoc = locksSnap.docs
+        const hashFromLockDoc = electionLocks
             .map((d) => d.data().deviceHash)
             .find((h) => typeof h === "string" && h.length > 0) ?? null;
         const oldDeviceHash = keyHashFromKey || hashFromClaim || hashFromLockDoc;
@@ -193,7 +206,7 @@ async function resetDeviceBindingCore(db, caller, input, nowMsProvider = () => D
                 .doc(`${electionId}_${oldDeviceHash}`);
             directLockSnap = await tx.get(directLockRef);
         }
-        const hasAnyLockDoc = !locksSnap.empty || Boolean(directLockSnap && directLockSnap.exists);
+        const hasAnyLockDoc = electionLocks.length > 0 || Boolean(directLockSnap && directLockSnap.exists);
         const alreadyCleared = !hasAnyLockDoc &&
             keyData.deviceHash == null &&
             claimData.deviceHash == null &&
@@ -237,7 +250,7 @@ async function resetDeviceBindingCore(db, caller, input, nowMsProvider = () => D
             deletedLockPaths.add(directLockSnap.ref.path);
             tx.delete(directLockSnap.ref);
         }
-        for (const lockDoc of locksSnap.docs) {
+        for (const lockDoc of electionLocks) {
             if (!deletedLockPaths.has(lockDoc.ref.path)) {
                 deletedLockPaths.add(lockDoc.ref.path);
                 tx.delete(lockDoc.ref);
@@ -303,33 +316,45 @@ async function bindDeviceAfterResetCore(db, caller, input, nowMsProvider = () =>
     const voterUid = caller.uid;
     const claimId = `${electionId}_${voterUid}`;
     const claimRef = db.collection("vote_claims").doc(claimId);
-    const keysQuery = db
-        .collection("voter_keys")
-        .where("electionId", "==", electionId)
-        .where("scannedByUid", "==", voterUid)
-        .limit(5);
     const targetLockRef = db
         .collection("device_locks")
         .doc(`${electionId}_${deviceHash}`);
     const existingUserLocksQuery = db
         .collection("device_locks")
-        .where("electionId", "==", electionId)
         .where("uid", "==", voterUid)
-        .limit(5);
+        .limit(10);
     return db.runTransaction(async (tx) => {
-        const [claimSnap, keysSnap, targetLockSnap, existingUserLocksSnap] = await Promise.all([
+        const [claimSnap, targetLockSnap, existingUserLocksSnap] = await Promise.all([
             tx.get(claimRef),
-            tx.get(keysQuery),
             tx.get(targetLockRef),
             tx.get(existingUserLocksQuery),
         ]);
-        if (keysSnap.empty || !claimSnap.exists) {
+        if (!claimSnap.exists) {
             throw new https_1.HttpsError("failed-precondition", "No voted record found for this account in this election.");
         }
-        const votedKeyDoc = keysSnap.docs.find((d) => d.data().status === "voted") ??
-            keysSnap.docs[0];
-        const keyData = votedKeyDoc.data();
         const claimData = claimSnap.data() ?? {};
+        const claimKeyHash = typeof claimData.keyHash === "string" && claimData.keyHash.length > 0
+            ? claimData.keyHash
+            : null;
+        let votedKeyDoc = null;
+        if (claimKeyHash) {
+            const candidateKeySnap = await tx.get(db.collection("voter_keys").doc(claimKeyHash));
+            if (candidateKeySnap.exists) {
+                votedKeyDoc = candidateKeySnap;
+            }
+        }
+        if (!votedKeyDoc) {
+            const fallbackKeysSnap = await tx.get(db
+                .collection("voter_keys")
+                .where("scannedByUid", "==", voterUid)
+                .limit(10));
+            votedKeyDoc =
+                fallbackKeysSnap.docs.find((d) => d.data().electionId === electionId && d.data().status === "voted") ?? null;
+        }
+        if (!votedKeyDoc) {
+            throw new https_1.HttpsError("failed-precondition", "No voted record found for this account in this election.");
+        }
+        const keyData = votedKeyDoc.data() ?? {};
         if (keyData.status !== "voted") {
             throw new https_1.HttpsError("failed-precondition", "Device rebinding is only allowed for voted accounts.");
         }
@@ -357,8 +382,8 @@ async function bindDeviceAfterResetCore(db, caller, input, nowMsProvider = () =>
         if (!isResetPending) {
             throw new https_1.HttpsError("failed-precondition", "This voter has already voted on another device and does not have an active reset.");
         }
-        // Safety guard: reject if another lock already exists for this voter on a different device
-        const conflictingUserLock = existingUserLocksSnap.docs.find((d) => d.id !== targetLockRef.id);
+        // Safety guard: reject if another lock already exists for this voter on a different device in this election
+        const conflictingUserLock = existingUserLocksSnap.docs.find((d) => d.data().electionId === electionId && d.id !== targetLockRef.id);
         if (conflictingUserLock) {
             throw new https_1.HttpsError("failed-precondition", "This voter is already bound to another device.");
         }

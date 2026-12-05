@@ -205,10 +205,15 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
       });
       await onRefresh();
     } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : "Failed to remove device lock. Check Cloud Functions deployment and permissions.";
+      const fbErr = err as { code?: string; message?: string };
+      const rawMessage = fbErr?.message ?? "";
+      const isInternal =
+        fbErr?.code === "functions/internal" ||
+        rawMessage.trim().toLowerCase() === "internal";
+      const message = isInternal
+        ? "Cloud Function 'resetDeviceBinding' returned an internal error (most commonly because Cloud Functions have not been deployed to Firebase yet — run 'firebase deploy --only functions' on a Blaze plan project)."
+        : rawMessage ||
+          "Failed to remove device lock. Check Cloud Functions deployment and permissions.";
       setModalError(message);
     } finally {
       setSubmitting(false);
