@@ -210,9 +210,19 @@ class FirebaseVoterRepository(
                 }
             }
 
-            // Resume any active in-progress ballot (status == "scanned")
-            val scannedKey = validKeys.firstOrNull { it.status == "scanned" }
-            if (scannedKey != null) {
+            // Resume any active in-progress ballot (status == "scanned") only if this device
+            // is not already locked to another voter in that election.
+            for (scannedKey in validKeys.filter { it.status == "scanned" }) {
+                val lockSnap = db.collection("device_locks")
+                    .document("${scannedKey.electionId}_$myDeviceHash")
+                    .get(Source.SERVER)
+                    .await()
+                val lockedUid = lockSnap.getString("uid")
+                if (lockSnap.exists() && !lockedUid.isNullOrBlank() && lockedUid != currentUserId) {
+                    // Another voter already cast in this election on this device; do not trap
+                    // the current voter on login so they can still scan keys for other elections.
+                    continue
+                }
                 return loadBoothContext(keyDoc = scannedKey)
             }
 
@@ -224,6 +234,18 @@ class FirebaseVoterRepository(
                     continue
                 }
                 val isResetPending = votedKey.resetPending || (claimSnap?.getBoolean("resetPending") == true)
+                if (!isResetPending) {
+                    val lockSnap = db.collection("device_locks")
+                        .document("${votedKey.electionId}_$myDeviceHash")
+                        .get(Source.SERVER)
+                        .await()
+                    val lockedUid = lockSnap.getString("uid")
+                    if (lockSnap.exists() && !lockedUid.isNullOrBlank() && lockedUid != currentUserId) {
+                        // This device is locked to another voter for that prior election; skip
+                        // auto-resuming it so the user can open the scanner for other elections.
+                        continue
+                    }
+                }
                 if (!isResetPending && serverNowMs != null) {
                     val electionSnap = runCatching {
                         db.collection("elections").document(votedKey.electionId).get(Source.SERVER).await()

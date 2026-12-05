@@ -5,10 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,14 +44,25 @@ class MainActivity : ComponentActivity() {
 fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     var authRefreshCount by remember { mutableIntStateOf(0) }
+    var signInSessionId by rememberSaveable { mutableIntStateOf(0) }
     val user = remember(currentUser, authRefreshCount) { currentUser ?: auth.currentUser }
+
+    LaunchedEffect(user?.uid) {
+        if (user == null) {
+            // Bump session epoch on sign-out so re-signing into any prior account
+            // creates a fresh VoterViewModel and re-verifies server device_holds.
+            signInSessionId++
+        }
+    }
+
     if (user == null) {
         GoogleGateScreen(onAuthSuccess = { authRefreshCount++ })
     } else {
         val uid = user.uid
-        key(uid) {
+        val vmKey = "${uid}_$signInSessionId"
+        key(vmKey) {
             val voterViewModel: VoterViewModel = viewModel(
-                key = uid,
+                key = vmKey,
                 factory = viewModelFactory {
                     initializer {
                         val app = checkNotNull(this[APPLICATION_KEY]) {
