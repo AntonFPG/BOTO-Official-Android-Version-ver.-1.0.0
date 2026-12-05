@@ -19,6 +19,8 @@ import {
   ShieldCheck,
   RefreshCw,
   AlertCircle,
+  History,
+  Trash2,
 } from "lucide-react";
 import {
   auth,
@@ -31,6 +33,10 @@ import {
 } from "./lib/firebase";
 import { buildAdminOverview, buildOfficialResults } from "./lib/resultsComputer";
 import { CreateElectionModal } from "./components/CreateElectionModal";
+import {
+  ElectionHistoryModal,
+  isHistoricalElection,
+} from "./components/ElectionHistoryModal";
 import { OverviewTab } from "./components/OverviewTab";
 import { BallotSetupTab } from "./components/BallotSetupTab";
 import { VoterKeysTab } from "./components/VoterKeysTab";
@@ -64,6 +70,7 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showHistoryModal, setShowHistoryModal] = useState(false);
 
   const [elections, setElections] = useState<Election[]>([]);
   const [selectedElectionId, setSelectedElectionId] = useState<string>("");
@@ -121,12 +128,17 @@ export function App() {
         results_window_minutes: Number(data.resultsWindowMinutes ?? 1440),
         created_by: String(data.createdBy ?? ""),
         created_at: toIso(data.createdAt),
+        updated_at: data.updatedAt ? toIso(data.updatedAt) : undefined,
+        deleted_at: data.deletedAt ? toIso(data.deletedAt) : null,
+        deleted_by: data.deletedBy ? String(data.deletedBy) : null,
+        delete_reason: data.deleteReason ? String(data.deleteReason) : null,
       };
     });
     setElections(list);
+    const nonDeleted = list.filter((e) => !e.deleted_at);
     setSelectedElectionId((prev) => {
       if (prev && list.some((e) => e.id === prev)) return prev;
-      return list[0]?.id ?? "";
+      return nonDeleted[0]?.id ?? list[0]?.id ?? "";
     });
     return list;
   }, [isAdmin]);
@@ -339,6 +351,14 @@ export function App() {
     await loadElectionDetails(fresh);
   };
 
+  const handleElectionDeleted = async (deletedId: string) => {
+    const fresh = await loadElections();
+    const nextVisible = fresh.find((e) => e.id !== deletedId && !e.deleted_at);
+    setSelectedElectionId(nextVisible?.id ?? "");
+    setActiveTab("overview");
+    await loadElectionDetails(fresh);
+  };
+
   const handleGoogleSignIn = async () => {
     if (!auth) return;
     setSigningIn(true);
@@ -448,6 +468,8 @@ export function App() {
   }
 
   const currentElection = elections.find((e) => e.id === selectedElectionId) ?? null;
+  const comboboxElections = elections.filter((e) => !e.deleted_at);
+  const historyCount = elections.filter(isHistoricalElection).length;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -464,20 +486,39 @@ export function App() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {elections.length > 0 && (
+            {(comboboxElections.length > 0 || currentElection?.deleted_at) && (
               <select
                 value={selectedElectionId}
                 onChange={(e) => setSelectedElectionId(e.target.value)}
                 aria-label="Select election"
                 className="max-w-xs rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 focus:border-blue-800 focus:outline-none"
               >
-                {elections.map((el) => (
+                {currentElection?.deleted_at && (
+                  <option value={currentElection.id}>
+                    {currentElection.title} (Deleted — View Only)
+                  </option>
+                )}
+                {comboboxElections.map((el) => (
                   <option key={el.id} value={el.id}>
                     {el.title} ({el.status})
                   </option>
                 ))}
               </select>
             )}
+
+            <button
+              type="button"
+              onClick={() => setShowHistoryModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <History className="h-4 w-4 text-[#1E3A8A]" />
+              <span>History</span>
+              {historyCount > 0 && (
+                <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-600">
+                  {historyCount}
+                </span>
+              )}
+            </button>
 
             <button
               onClick={() => setShowCreateModal(true)}
@@ -517,6 +558,7 @@ export function App() {
           ).map(([id, label, Icon]) => {
             const active = activeTab === id;
             const isClosedOrEnded =
+              Boolean(currentElection?.deleted_at) ||
               currentElection?.status === "closed" ||
               currentElection?.status === "archived" ||
               (currentElection?.ends_at
@@ -547,13 +589,39 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        {currentElection?.deleted_at && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
+            <div className="flex items-center gap-2.5">
+              <Trash2 className="h-4 w-4 shrink-0 text-red-600" />
+              <div>
+                <span className="font-bold">Deleted Election (Read-Only Archive)</span>
+                <span className="ml-2 text-xs text-red-700">
+                  Deleted on {new Date(currentElection.deleted_at).toLocaleString()}
+                  {currentElection.delete_reason ? ` · Reason: ${currentElection.delete_reason}` : ""}
+                </span>
+              </div>
+            </div>
+            {comboboxElections.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedElectionId(comboboxElections[0].id)}
+                className="rounded-lg border border-red-200 bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+              >
+                Return to Active Elections
+              </button>
+            )}
+          </div>
+        )}
+
         {activeTab === "overview" && (
           <OverviewTab
             election={currentElection}
             overview={overview}
+            ballotsCount={results?.overview.ballots_cast ?? overview?.counts.voted_keys ?? 0}
             onNavigateTab={setActiveTab}
             onRefresh={handleRefreshAll}
             onOpenCreateModal={() => setShowCreateModal(true)}
+            onDeleted={handleElectionDeleted}
           />
         )}
 
@@ -577,7 +645,7 @@ export function App() {
 
         {activeTab === "locks" && (
           <DeviceLocksTab
-            elections={elections}
+            elections={comboboxElections.some((e) => e.id === selectedElectionId) ? comboboxElections : currentElection ? [currentElection, ...comboboxElections] : comboboxElections}
             election={currentElection}
             onSelectElection={setSelectedElectionId}
             voterKeys={voterKeys}
@@ -597,9 +665,21 @@ export function App() {
         )}
       </main>
 
+      {showHistoryModal && (
+        <ElectionHistoryModal
+          elections={elections}
+          selectedElectionId={selectedElectionId}
+          onSelectElection={(id) => {
+            setSelectedElectionId(id);
+            setActiveTab("overview");
+          }}
+          onClose={() => setShowHistoryModal(false)}
+        />
+      )}
+
       {showCreateModal && (
         <CreateElectionModal
-          existingElections={elections}
+          existingElections={comboboxElections}
           onClose={() => setShowCreateModal(false)}
           onCreated={async (newId) => {
             setShowCreateModal(false);

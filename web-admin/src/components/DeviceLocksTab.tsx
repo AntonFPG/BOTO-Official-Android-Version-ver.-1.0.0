@@ -9,7 +9,11 @@ import {
   Unlock,
   X,
 } from "lucide-react";
-import { clearAllDeviceLocksSpark, resetDeviceBindingSpark } from "../lib/firebase";
+import {
+  clearAllDeviceLocksSpark,
+  formatFirebaseError,
+  resetDeviceBindingSpark,
+} from "../lib/firebase";
 import type {
   DeviceLockRecord,
   Election,
@@ -219,13 +223,12 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
       });
       await onRefresh();
     } catch (err) {
-      const fbErr = err as { code?: string; message?: string };
-      const rawMessage = fbErr?.message ?? "";
-      const message =
-        fbErr?.code === "permission-denied"
-          ? "Permission denied by Firestore security rules. Ensure you are signed in as an admin and latest Firestore rules are deployed."
-          : rawMessage || "Failed to remove device lock.";
-      setModalError(message);
+      const realError = formatFirebaseError(err, "Failed to remove device lock.");
+      setModalError(realError);
+      setToast({
+        type: "error",
+        message: realError,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -254,13 +257,12 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
       });
       await onRefresh();
     } catch (err) {
-      const fbErr = err as { code?: string; message?: string };
-      const rawMessage = fbErr?.message ?? "";
-      const message =
-        fbErr?.code === "permission-denied"
-          ? "Permission denied by Firestore security rules. Ensure you are signed in as an admin and latest Firestore rules are deployed."
-          : rawMessage || "Failed to clear all device locks.";
-      setClearAllError(message);
+      const realError = formatFirebaseError(err, "Failed to clear all device locks.");
+      setClearAllError(realError);
+      setToast({
+        type: "error",
+        message: realError,
+      });
     } finally {
       setClearingAll(false);
     }

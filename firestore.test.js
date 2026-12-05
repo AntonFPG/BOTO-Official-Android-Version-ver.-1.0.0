@@ -713,3 +713,241 @@ test("Device lock reset & rebind invariants: non-admin rejected, admin batch res
   );
 });
 
+test("Closed election device lock reset: admin can remove lock (including self-voted admin) on closed election, non-admin cannot", async () => {
+  const past = new Date(Date.now() - 120_000);
+  const closedEnds = new Date(Date.now() - 30_000);
+  const now = new Date(Date.now() - 1000);
+  const { keyHash } = await seedElectionFixture({
+    electionStatus: "closed",
+    startsAt: past,
+    endsAt: closedEnds,
+    keyStatus: "voted",
+    scannedByUid: ADMIN_UID,
+  });
+
+  const deviceAdminHash = sha256("boto-device-v1:admin_self_device");
+  const deviceVoterHash = sha256("boto-device-v1:voter_closed_device");
+  const voterKeyHash = sha256("BOTO-CLSD-1111-2222");
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    // Admin self-voted record without resetPending field (reproduces missing-field eval bug)
+    await db.collection("voter_keys").doc(keyHash).set({
+      electionId: "elec_1",
+      keyPrefix: "BOTO-TEST",
+      labelOrGroup: "STEM",
+      status: "voted",
+      scannedByUid: ADMIN_UID,
+      votedAt: past,
+      receiptCode: "RCPT-ADM001",
+      deviceHash: deviceAdminHash,
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("vote_claims").doc(`elec_1_${ADMIN_UID}`).set({
+      electionId: "elec_1",
+      uid: ADMIN_UID,
+      keyHash,
+      deviceHash: deviceAdminHash,
+      createdAt: past,
+    });
+    await db.collection("device_locks").doc(`elec_1_${deviceAdminHash}`).set({
+      electionId: "elec_1",
+      uid: ADMIN_UID,
+      keyHash,
+      deviceHash: deviceAdminHash,
+      createdAt: past,
+    });
+
+    // Regular voter on the same closed election
+    await db.collection("voter_keys").doc(voterKeyHash).set({
+      electionId: "elec_1",
+      keyPrefix: "BOTO-CLSD",
+      labelOrGroup: "STEM",
+      status: "voted",
+      scannedByUid: VOTER_A_UID,
+      votedAt: past,
+      receiptCode: "RCPT-VTR001",
+      deviceHash: deviceVoterHash,
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`).set({
+      electionId: "elec_1",
+      uid: VOTER_A_UID,
+      keyHash: voterKeyHash,
+      deviceHash: deviceVoterHash,
+      createdAt: past,
+    });
+    await db.collection("device_locks").doc(`elec_1_${deviceVoterHash}`).set({
+      electionId: "elec_1",
+      uid: VOTER_A_UID,
+      keyHash: voterKeyHash,
+      deviceHash: deviceVoterHash,
+      createdAt: past,
+    });
+  });
+
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const voterADb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+
+  // Non-admin cannot reset or delete a lock on a closed election
+  const nonAdminBatch = voterADb.batch();
+  nonAdminBatch.delete(voterADb.collection("device_locks").doc(`elec_1_${deviceVoterHash}`));
+  nonAdminBatch.update(voterADb.collection("voter_keys").doc(voterKeyHash), {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: now,
+    bindingResetBy: VOTER_A_UID,
+    updatedAt: now,
+  });
+  nonAdminBatch.update(voterADb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`), {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: now,
+    bindingResetBy: VOTER_A_UID,
+  });
+  await assertFails(nonAdminBatch.commit());
+
+  // Admin can reset a regular voter's lock on a closed election
+  const adminResetVoterBatch = adminDb.batch();
+  adminResetVoterBatch.delete(adminDb.collection("device_locks").doc(`elec_1_${deviceVoterHash}`));
+  adminResetVoterBatch.update(adminDb.collection("voter_keys").doc(voterKeyHash), {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: now,
+    bindingResetBy: ADMIN_UID,
+    updatedAt: now,
+  });
+  adminResetVoterBatch.update(adminDb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`), {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: now,
+    bindingResetBy: ADMIN_UID,
+  });
+  adminResetVoterBatch.set(adminDb.collection("audit_logs").doc("log_closed_reset_1"), {
+    electionId: "elec_1",
+    actorType: "admin",
+    actorUid: ADMIN_UID,
+    eventType: "device_binding_reset",
+    details: { voterUid: VOTER_A_UID, reason: "Post-close receipt check on new device" },
+    createdAt: now,
+  });
+  await assertSucceeds(adminResetVoterBatch.commit());
+
+  // Admin can also reset their own test voter lock on a closed election
+  const adminSelfResetBatch = adminDb.batch();
+  adminSelfResetBatch.delete(adminDb.collection("device_locks").doc(`elec_1_${deviceAdminHash}`));
+  adminSelfResetBatch.update(adminDb.collection("voter_keys").doc(keyHash), {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: now,
+    bindingResetBy: ADMIN_UID,
+    updatedAt: now,
+  });
+  adminSelfResetBatch.update(adminDb.collection("vote_claims").doc(`elec_1_${ADMIN_UID}`), {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: now,
+    bindingResetBy: ADMIN_UID,
+  });
+  adminSelfResetBatch.set(adminDb.collection("audit_logs").doc("log_closed_reset_2"), {
+    electionId: "elec_1",
+    actorType: "admin",
+    actorUid: ADMIN_UID,
+    eventType: "device_binding_reset",
+    details: { voterUid: ADMIN_UID, reason: "Admin clearing test device binding after close" },
+    createdAt: now,
+  });
+  await assertSucceeds(adminSelfResetBatch.commit());
+});
+
+test("Election soft-delete and resultsWindowMinutes rules: active election blocked, closed election soft-deleted once, non-admin rejected", async () => {
+  const now = new Date(Date.now() - 1000);
+  await seedElectionFixture({ electionStatus: "active" });
+
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const voterDb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+
+  // Admin can update resultsWindowMinutes; non-admin cannot
+  await assertFails(
+    voterDb.collection("elections").doc("elec_1").update({
+      resultsWindowMinutes: 120,
+      updatedAt: now,
+    })
+  );
+  await assertSucceeds(
+    adminDb.collection("elections").doc("elec_1").update({
+      resultsWindowMinutes: 120,
+      updatedAt: now,
+    })
+  );
+
+  // Active election cannot be soft-deleted while still open
+  await assertFails(
+    adminDb.collection("elections").doc("elec_1").update({
+      status: "archived",
+      deletedAt: now,
+      deletedBy: ADMIN_UID,
+      deleteReason: "Attempting delete while still active",
+      updatedAt: now,
+    })
+  );
+
+  // Close election first
+  await assertSucceeds(
+    adminDb.collection("elections").doc("elec_1").update({
+      status: "closed",
+      endsAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Short reason (<10 chars) rejected
+  await assertFails(
+    adminDb.collection("elections").doc("elec_1").update({
+      status: "archived",
+      deletedAt: now,
+      deletedBy: ADMIN_UID,
+      deleteReason: "too short",
+      updatedAt: now,
+    })
+  );
+
+  // Non-admin cannot soft-delete closed election
+  await assertFails(
+    voterDb.collection("elections").doc("elec_1").update({
+      status: "archived",
+      deletedAt: now,
+      deletedBy: VOTER_A_UID,
+      deleteReason: "Unauthorized deletion attempt",
+      updatedAt: now,
+    })
+  );
+
+  // Admin can soft-delete closed election
+  await assertSucceeds(
+    adminDb.collection("elections").doc("elec_1").update({
+      status: "archived",
+      deletedAt: now,
+      deletedBy: ADMIN_UID,
+      deleteReason: "Completed staging test election cleanup",
+      updatedAt: now,
+    })
+  );
+
+  // Once soft-deleted, election cannot be modified or un-deleted
+  await assertFails(
+    adminDb.collection("elections").doc("elec_1").update({
+      deletedAt: null,
+      status: "closed",
+      updatedAt: now,
+    })
+  );
+});
+
+

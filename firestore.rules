@@ -70,7 +70,7 @@ service cloud.firestore {
              data.status in ['draft', 'active', 'closed', 'archived'] &&
              data.startsAt is timestamp &&
              data.endsAt is timestamp &&
-             (data.status == 'closed' || data.endsAt > data.startsAt) &&
+             (data.status in ['closed', 'archived'] || data.endsAt > data.startsAt) &&
              isValidWeight(data.weightMss) &&
              isValidWeight(data.weightCs) &&
              isValidWeight(data.weightPss) &&
@@ -78,6 +78,10 @@ service cloud.firestore {
              isValidWeight(data.weightWri) &&
              (data.weightMss + data.weightCs + data.weightPss + data.weightWcs + data.weightWri) >= 0.999 &&
              (data.weightMss + data.weightCs + data.weightPss + data.weightWcs + data.weightWri) <= 1.001 &&
+             (!('resultsWindowMinutes' in data) || (data.resultsWindowMinutes is int && data.resultsWindowMinutes >= 10 && data.resultsWindowMinutes <= 525600)) &&
+             (!('deletedAt' in data) || data.deletedAt == null || isRecentServerTimestamp(data.deletedAt)) &&
+             (!('deletedBy' in data) || data.deletedBy == null || (data.deletedBy is string && data.deletedBy.size() >= 1 && data.deletedBy.size() <= 128)) &&
+             (!('deleteReason' in data) || data.deleteReason == null || (data.deleteReason is string && data.deleteReason.size() >= 10 && data.deleteReason.size() <= 500)) &&
              data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
              isRecentServerTimestamp(data.createdAt) &&
              isRecentServerTimestamp(data.updatedAt);
@@ -207,6 +211,7 @@ service cloud.firestore {
                        incoming().keys().hasOnly([
                          'title', 'description', 'status', 'startsAt', 'endsAt',
                          'weightMss', 'weightCs', 'weightPss', 'weightWcs', 'weightWri',
+                         'resultsWindowMinutes',
                          'createdBy', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().createdBy == request.auth.uid &&
@@ -215,13 +220,28 @@ service cloud.firestore {
       allow update: if isAdmin() &&
                        isValidId(electionId) &&
                        isValidElection(incoming()) &&
+                       (!('deletedAt' in existing()) || existing().deletedAt == null) &&
                        incoming().createdBy == existing().createdBy &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'title', 'description', 'status', 'startsAt', 'endsAt',
                          'weightMss', 'weightCs', 'weightPss', 'weightWcs', 'weightWri',
+                         'resultsWindowMinutes',
+                         'deletedAt', 'deletedBy', 'deleteReason',
                          'updatedAt'
-                       ]);
+                       ]) &&
+                       (
+                         (!('deletedAt' in incoming()) || incoming().deletedAt == null) ||
+                         (
+                           existing().status != 'active' &&
+                           incoming().status == 'archived' &&
+                           incoming().deletedBy == request.auth.uid &&
+                           incoming().deleteReason is string &&
+                           incoming().deleteReason.size() >= 10 &&
+                           incoming().deleteReason.size() <= 500 &&
+                           isRecentServerTimestamp(incoming().deletedAt)
+                         )
+                       );
 
       allow delete: if isAdmin() && isValidId(electionId) && existing().status == 'draft';
 
@@ -393,11 +413,11 @@ service cloud.firestore {
       function canVoterRebindVoterKey(inc, ext, eid, uid) {
         return ext.status == 'voted' &&
                inc.status == 'voted' &&
-               ext.scannedByUid == uid &&
-               ext.resetPending == true &&
+               ('scannedByUid' in ext && ext.scannedByUid == uid) &&
+               ('resetPending' in ext && ext.resetPending == true) &&
                inc.scannedByUid == uid &&
-               inc.votedAt == ext.votedAt &&
-               inc.receiptCode == ext.receiptCode &&
+               (!('votedAt' in ext) || inc.votedAt == ext.votedAt) &&
+               (!('receiptCode' in ext) || inc.receiptCode == ext.receiptCode) &&
                inc.deviceHash is string &&
                inc.deviceHash.size() == 64 &&
                inc.resetPending == false &&
@@ -411,15 +431,14 @@ service cloud.firestore {
                inc.deviceHash == null &&
                inc.resetPending == true &&
                isAdmin() &&
-               (!('resetPending' in ext) || ext.resetPending != true || ext.deviceHash != null) &&
-               inc.scannedByUid == ext.scannedByUid &&
-               inc.votedAt == ext.votedAt &&
-               inc.receiptCode == ext.receiptCode &&
+               (!('scannedByUid' in ext) || inc.scannedByUid == ext.scannedByUid) &&
+               (!('votedAt' in ext) || inc.votedAt == ext.votedAt) &&
+               (!('receiptCode' in ext) || inc.receiptCode == ext.receiptCode) &&
                isRecentServerTimestamp(inc.bindingResetAt) &&
                inc.bindingResetBy == uid &&
                inc.diff(ext).affectedKeys().hasOnly(['deviceHash', 'resetPending', 'bindingResetAt', 'bindingResetBy', 'updatedAt']) &&
                (!('deviceHash' in ext) || ext.deviceHash == null || !existsAfter(/databases/$(database)/documents/device_locks/$(eid + '_' + ext.deviceHash))) &&
-               getAfter(/databases/$(database)/documents/vote_claims/$(eid + '_' + ext.scannedByUid)).data.resetPending == true;
+               (!('scannedByUid' in ext) || ext.scannedByUid == null || getAfter(/databases/$(database)/documents/vote_claims/$(eid + '_' + ext.scannedByUid)).data.resetPending == true);
       }
 
       allow update: if isSignedIn() &&
@@ -430,10 +449,10 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        isRecentServerTimestamp(incoming().updatedAt) && (
                          canAdminRevokeVoterKey(incoming(), existing()) ||
+                         canAdminResetVoterKey(incoming(), existing(), existing().electionId, request.auth.uid) ||
                          canVoterScanVoterKey(incoming(), existing(), existing().electionId, request.auth.uid) ||
                          canVoterCastVoterKey(keyHash, incoming(), existing(), existing().electionId, request.auth.uid) ||
-                         canVoterRebindVoterKey(incoming(), existing(), existing().electionId, request.auth.uid) ||
-                         canAdminResetVoterKey(incoming(), existing(), existing().electionId, request.auth.uid)
+                         canVoterRebindVoterKey(incoming(), existing(), existing().electionId, request.auth.uid)
                        );
 
       allow delete: if false;
@@ -488,6 +507,7 @@ service cloud.firestore {
                           getAfter(/databases/$(database)/documents/voter_keys/$(existing().keyHash)).data.resetPending == true) ||
                          // Voter rebinding replacement device after admin reset
                          (existing().uid == request.auth.uid &&
+                          'resetPending' in existing() &&
                           existing().resetPending == true &&
                           isValidKeyHash(incoming().deviceHash) &&
                           incoming().resetPending == false &&
@@ -534,9 +554,11 @@ service cloud.firestore {
                          // Case 2: Replacement device binding after admin reset (active or closed election)
                          (get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status in ['active', 'closed'] &&
                           exists(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)) &&
+                          'resetPending' in get(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data &&
                           get(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.resetPending == true &&
                           get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status == 'voted' &&
                           get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.scannedByUid == request.auth.uid &&
+                          'resetPending' in get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data &&
                           get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.resetPending == true &&
                           getAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.deviceHash == incoming().deviceHash &&
                           getAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.resetPending == false &&

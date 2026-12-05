@@ -211,6 +211,153 @@ export async function resetDeviceBindingSpark(payload: {
   };
 }
 
+export function formatFirebaseError(err: unknown, fallback: string): string {
+  if (!err) return fallback;
+  if (typeof err === "string") return err;
+  const fbErr = err as { code?: string; message?: string };
+  if (fbErr.code && fbErr.message) {
+    return fbErr.message.includes(fbErr.code)
+      ? fbErr.message
+      : `[${fbErr.code}] ${fbErr.message}`;
+  }
+  if (fbErr.message) return fbErr.message;
+  return fallback;
+}
+
+export interface SoftDeleteElectionResponse {
+  ok: boolean;
+  alreadyDeleted: boolean;
+  electionId: string;
+  deletedAt: string;
+  counts: {
+    voterKeys: number;
+    ballots: number;
+    locksCleared: number;
+  };
+}
+
+export async function softDeleteElectionSpark(payload: {
+  electionId: string;
+  reason: string;
+}): Promise<SoftDeleteElectionResponse> {
+  if (!db || !auth?.currentUser) {
+    throw new Error("Please sign in as an administrator before deleting an election.");
+  }
+
+  const adminUid = auth.currentUser.uid;
+  const electionId = payload.electionId.trim();
+  const reason = payload.reason.trim();
+
+  if (!electionId) {
+    throw new Error("Election ID is required.");
+  }
+  if (reason.length < 10) {
+    throw new Error("Audit reason must be at least 10 characters.");
+  }
+
+  const electionRef = doc(db, "elections", electionId);
+  const electionSnap = await getDoc(electionRef);
+  if (!electionSnap.exists()) {
+    throw new Error("Election document was not found.");
+  }
+
+  const electionData = electionSnap.data();
+  if (electionData.deletedAt) {
+    return {
+      ok: true,
+      alreadyDeleted: true,
+      electionId,
+      deletedAt: toIso(electionData.deletedAt),
+      counts: { voterKeys: 0, ballots: 0, locksCleared: 0 },
+    };
+  }
+
+  if (electionData.status === "active") {
+    throw new Error("Close polls first before deleting an active election.");
+  }
+
+  const [teamsSnap, positionsSnap, candidatesSnap, keysSnap, ballotsSnap, locksSnap] =
+    await Promise.all([
+      getDocs(collection(db, "elections", electionId, "teams")),
+      getDocs(collection(db, "elections", electionId, "positions")),
+      getDocs(collection(db, "elections", electionId, "candidates")),
+      getDocs(query(collection(db, "voter_keys"), where("electionId", "==", electionId))),
+      getDocs(query(collection(db, "ballot_submissions"), where("electionId", "==", electionId))),
+      getDocs(query(collection(db, "device_locks"), where("electionId", "==", electionId))),
+    ]);
+
+  // Archive subcollections & clear any remaining locks in safe batches (max 450 ops per batch)
+  const secondaryOps: Array<(batch: ReturnType<typeof writeBatch>) => void> = [];
+  for (const d of teamsSnap.docs) {
+    secondaryOps.push((b) =>
+      b.update(d.ref, { electionStatus: "archived", updatedAt: serverTimestamp() }),
+    );
+  }
+  for (const d of positionsSnap.docs) {
+    secondaryOps.push((b) =>
+      b.update(d.ref, { electionStatus: "archived", updatedAt: serverTimestamp() }),
+    );
+  }
+  for (const d of candidatesSnap.docs) {
+    secondaryOps.push((b) =>
+      b.update(d.ref, { electionStatus: "archived", updatedAt: serverTimestamp() }),
+    );
+  }
+  for (const d of locksSnap.docs) {
+    secondaryOps.push((b) => b.delete(d.ref));
+  }
+
+  const CHUNK_SIZE = 420;
+  for (let i = 0; i < secondaryOps.length; i += CHUNK_SIZE) {
+    const chunkBatch = writeBatch(db);
+    for (const op of secondaryOps.slice(i, i + CHUNK_SIZE)) {
+      op(chunkBatch);
+    }
+    await chunkBatch.commit();
+  }
+
+  // Atomically mark election soft-deleted and write permanent audit summary
+  const finalBatch = writeBatch(db);
+  finalBatch.update(electionRef, {
+    status: "archived",
+    deletedAt: serverTimestamp(),
+    deletedBy: adminUid,
+    deleteReason: reason,
+    updatedAt: serverTimestamp(),
+  });
+  finalBatch.set(doc(collection(db, "audit_logs"), makeId("log")), {
+    electionId,
+    actorType: "admin",
+    actorUid: adminUid,
+    eventType: "ELECTION_SOFT_DELETED",
+    details: {
+      action: "election_soft_deleted",
+      electionId,
+      title: String(electionData.title ?? ""),
+      previousStatus: String(electionData.status ?? ""),
+      voterKeysCount: keysSnap.size,
+      ballotsCount: ballotsSnap.size,
+      locksCleared: locksSnap.size,
+      reason,
+      adminUid,
+    },
+    createdAt: serverTimestamp(),
+  });
+  await finalBatch.commit();
+
+  return {
+    ok: true,
+    alreadyDeleted: false,
+    electionId,
+    deletedAt: new Date().toISOString(),
+    counts: {
+      voterKeys: keysSnap.size,
+      ballots: ballotsSnap.size,
+      locksCleared: locksSnap.size,
+    },
+  };
+}
+
 export async function clearAllDeviceLocksSpark(payload: {
   electionId: string;
   reason: string;
@@ -224,25 +371,38 @@ export async function clearAllDeviceLocksSpark(payload: {
   if (!electionId) throw new Error("Election ID is required.");
   if (reason.length < 10) throw new Error("Audit reason must be at least 10 characters.");
 
-  const locksSnap = await getDocs(
-    query(collection(db, "device_locks"), where("electionId", "==", electionId))
-  );
+  const [locksSnap, keysSnap, claimsSnap] = await Promise.all([
+    getDocs(query(collection(db, "device_locks"), where("electionId", "==", electionId))),
+    getDocs(
+      query(
+        collection(db, "voter_keys"),
+        where("electionId", "==", electionId),
+        where("status", "==", "voted"),
+      ),
+    ),
+    getDocs(query(collection(db, "vote_claims"), where("electionId", "==", electionId))),
+  ]);
 
-  const keysSnap = await getDocs(
-    query(
-      collection(db, "voter_keys"),
-      where("electionId", "==", electionId),
-      where("status", "==", "voted")
-    )
-  );
-
+  const existingClaimIds = new Set(claimsSnap.docs.map((d) => d.id));
   const batch = writeBatch(db);
   for (const lockDoc of locksSnap.docs) {
     batch.delete(lockDoc.ref);
   }
 
+  let votersReset = 0;
   for (const keyDoc of keysSnap.docs) {
     const keyData = keyDoc.data();
+    const alreadyCleared = !keyData.deviceHash && keyData.resetPending === true;
+    if (alreadyCleared) continue;
+
+    const uid = typeof keyData.scannedByUid === "string" ? keyData.scannedByUid : null;
+    const claimId = uid ? `${electionId}_${uid}` : null;
+    const hasClaim = Boolean(claimId && existingClaimIds.has(claimId));
+
+    if (uid && !hasClaim) {
+      continue;
+    }
+
     batch.update(keyDoc.ref, {
       deviceHash: null,
       resetPending: true,
@@ -250,15 +410,15 @@ export async function clearAllDeviceLocksSpark(payload: {
       bindingResetBy: adminUid,
       updatedAt: serverTimestamp(),
     });
-    if (keyData.scannedByUid) {
-      const claimRef = doc(db, "vote_claims", `${electionId}_${keyData.scannedByUid}`);
-      batch.update(claimRef, {
+    if (claimId && hasClaim) {
+      batch.update(doc(db, "vote_claims", claimId), {
         deviceHash: null,
         resetPending: true,
         bindingResetAt: serverTimestamp(),
         bindingResetBy: adminUid,
       });
     }
+    votersReset += 1;
   }
 
   batch.set(doc(collection(db, "audit_logs"), makeId("log")), {
@@ -271,14 +431,14 @@ export async function clearAllDeviceLocksSpark(payload: {
       electionId,
       adminUid,
       locksCleared: locksSnap.size,
-      votersReset: keysSnap.size,
+      votersReset,
       reason,
     },
     createdAt: serverTimestamp(),
   });
 
   await batch.commit();
-  return { count: locksSnap.size };
+  return { count: Math.max(locksSnap.size, votersReset) };
 }
 
 export function toIso(val: unknown): string {
