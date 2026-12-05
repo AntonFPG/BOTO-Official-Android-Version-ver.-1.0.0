@@ -516,6 +516,13 @@ export function App() {
             ] as const
           ).map(([id, label, Icon]) => {
             const active = activeTab === id;
+            const isClosedOrEnded =
+              currentElection?.status === "closed" ||
+              currentElection?.status === "archived" ||
+              (currentElection?.ends_at
+                ? new Date(currentElection.ends_at).getTime() <= Date.now()
+                : false);
+            const isLockedTab = (id === "ballot" || id === "keys") && isClosedOrEnded;
             return (
               <button
                 key={id}
@@ -528,6 +535,11 @@ export function App() {
               >
                 <Icon className="h-4 w-4" />
                 {label}
+                {isLockedTab && (
+                  <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                    <Lock className="h-2.5 w-2.5" /> Locked
+                  </span>
+                )}
               </button>
             );
           })}

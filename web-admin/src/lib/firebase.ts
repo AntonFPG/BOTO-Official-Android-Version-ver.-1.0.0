@@ -211,6 +211,76 @@ export async function resetDeviceBindingSpark(payload: {
   };
 }
 
+export async function clearAllDeviceLocksSpark(payload: {
+  electionId: string;
+  reason: string;
+}): Promise<{ count: number }> {
+  if (!db || !auth?.currentUser) {
+    throw new Error("Please sign in as an administrator.");
+  }
+  const adminUid = auth.currentUser.uid;
+  const electionId = payload.electionId.trim();
+  const reason = payload.reason.trim();
+  if (!electionId) throw new Error("Election ID is required.");
+  if (reason.length < 10) throw new Error("Audit reason must be at least 10 characters.");
+
+  const locksSnap = await getDocs(
+    query(collection(db, "device_locks"), where("electionId", "==", electionId))
+  );
+
+  const keysSnap = await getDocs(
+    query(
+      collection(db, "voter_keys"),
+      where("electionId", "==", electionId),
+      where("status", "==", "voted")
+    )
+  );
+
+  const batch = writeBatch(db);
+  for (const lockDoc of locksSnap.docs) {
+    batch.delete(lockDoc.ref);
+  }
+
+  for (const keyDoc of keysSnap.docs) {
+    const keyData = keyDoc.data();
+    batch.update(keyDoc.ref, {
+      deviceHash: null,
+      resetPending: true,
+      bindingResetAt: serverTimestamp(),
+      bindingResetBy: adminUid,
+      updatedAt: serverTimestamp(),
+    });
+    if (keyData.scannedByUid) {
+      const claimRef = doc(db, "vote_claims", `${electionId}_${keyData.scannedByUid}`);
+      batch.update(claimRef, {
+        deviceHash: null,
+        resetPending: true,
+        bindingResetAt: serverTimestamp(),
+        bindingResetBy: adminUid,
+      });
+    }
+  }
+
+  batch.set(doc(collection(db, "audit_logs"), makeId("log")), {
+    electionId,
+    actorType: "admin",
+    actorUid: adminUid,
+    eventType: "all_device_locks_cleared",
+    details: {
+      action: "all_device_locks_cleared",
+      electionId,
+      adminUid,
+      locksCleared: locksSnap.size,
+      votersReset: keysSnap.size,
+      reason,
+    },
+    createdAt: serverTimestamp(),
+  });
+
+  await batch.commit();
+  return { count: locksSnap.size };
+}
+
 export function toIso(val: unknown): string {
   if (val instanceof Timestamp) {
     return val.toDate().toISOString();

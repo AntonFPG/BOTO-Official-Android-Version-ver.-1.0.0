@@ -579,7 +579,8 @@ test("Device lock reset & rebind invariants: non-admin rejected, admin batch res
   await assertFails(voterBDb.collection("device_locks").where("electionId", "==", "elec_1").get());
   await assertSucceeds(adminDb.collection("device_locks").where("electionId", "==", "elec_1").get());
   await assertFails(voterADb.collection("device_locks").doc(`elec_1_${deviceAHash}`).delete());
-  await assertFails(adminDb.collection("device_locks").doc(`elec_1_${deviceAHash}`).delete()); // Standalone delete without resetPending transition must fail
+  // Admin can delete device lock directly to support cleanup and fresh starts
+  await assertSucceeds(adminDb.collection("device_locks").doc(`elec_1_${deviceAHash}`).delete());
 
   // Admin cannot reset a non-voted key
   await assertFails(

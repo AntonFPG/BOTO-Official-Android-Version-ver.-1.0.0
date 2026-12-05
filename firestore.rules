@@ -545,11 +545,8 @@ service cloud.firestore {
                        );
 
       allow update: if false;
-      // Admin may only delete a device lock atomically alongside marking vote_claims resetPending == true
-      allow delete: if isAdmin() &&
-                       isValidCompositeId(lockId) &&
-                       getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + existing().uid)).data.resetPending == true &&
-                       getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + existing().uid)).data.deviceHash == null;
+      // Admin may delete a device lock to allow replacement devices or perform election maintenance
+      allow delete: if isAdmin() && isValidCompositeId(lockId);
     }
 
     match /ballot_submissions/{ballotId} {

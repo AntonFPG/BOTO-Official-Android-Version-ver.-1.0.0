@@ -5,10 +5,11 @@ import {
   Lock,
   Search,
   Smartphone,
+  Trash2,
   Unlock,
   X,
 } from "lucide-react";
-import { resetDeviceBindingSpark } from "../lib/firebase";
+import { clearAllDeviceLocksSpark, resetDeviceBindingSpark } from "../lib/firebase";
 import type {
   DeviceLockRecord,
   Election,
@@ -63,6 +64,12 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+
+  const [showClearAllModal, setShowClearAllModal] = useState(false);
+  const [clearAllReason, setClearAllReason] = useState("");
+  const [clearingAll, setClearingAll] = useState(false);
+  const [clearAllError, setClearAllError] = useState<string | null>(null);
+
   const [toast, setToast] = useState<{
     type: "success" | "error";
     message: string;
@@ -73,6 +80,9 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
     setSelectedRow(null);
     setReason("");
     setModalError(null);
+    setShowClearAllModal(false);
+    setClearAllReason("");
+    setClearAllError(null);
   }, [election?.id]);
 
   useEffect(() => {
@@ -221,6 +231,41 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
     }
   };
 
+  const handleConfirmClearAll = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!election || clearingAll) return;
+    const trimmed = clearAllReason.trim();
+    if (trimmed.length < 10) {
+      setClearAllError("Please enter a reason of at least 10 characters.");
+      return;
+    }
+    setClearingAll(true);
+    setClearAllError(null);
+    try {
+      const res = await clearAllDeviceLocksSpark({
+        electionId: election.id,
+        reason: trimmed,
+      });
+      setShowClearAllModal(false);
+      setClearAllReason("");
+      setToast({
+        type: "success",
+        message: `Cleared ${res.count} device lock(s). All voted voters can now sign in on replacement devices.`,
+      });
+      await onRefresh();
+    } catch (err) {
+      const fbErr = err as { code?: string; message?: string };
+      const rawMessage = fbErr?.message ?? "";
+      const message =
+        fbErr?.code === "permission-denied"
+          ? "Permission denied by Firestore security rules. Ensure you are signed in as an admin and latest Firestore rules are deployed."
+          : rawMessage || "Failed to clear all device locks.";
+      setClearAllError(message);
+    } finally {
+      setClearingAll(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {toast && (
@@ -281,6 +326,19 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
             <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-700">
               <Unlock className="h-3.5 w-3.5" /> {resetCount} Awaiting New Device
             </span>
+            {lockedCount > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowClearAllModal(true);
+                  setClearAllReason("");
+                  setClearAllError(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 font-semibold text-red-700 hover:bg-red-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Clear All Device Locks
+              </button>
+            )}
           </div>
         </div>
 
@@ -558,6 +616,102 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                 >
                   <Unlock className="h-3.5 w-3.5" />
                   {submitting ? "Removing Lock..." : "Confirm Remove Lock"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {showClearAllModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-all-locks-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="rounded-xl bg-red-50 p-2 text-red-600">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2
+                    id="clear-all-locks-title"
+                    className="text-base font-bold text-slate-900"
+                  >
+                    Clear All Device Locks
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Reset all {lockedCount} locked voters in this election
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!clearingAll) setShowClearAllModal(false);
+                }}
+                disabled={clearingAll}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-50"
+                aria-label="Close dialog"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmClearAll} className="space-y-4 p-6">
+              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
+                <strong>Warning:</strong> This will remove all device locks ({lockedCount}) in{" "}
+                <span className="font-semibold">{election.title}</span>. All voted voters will be able to sign in on replacement devices. Their recorded ballots, rankings, and receipts remain completely intact.
+              </div>
+
+              <div>
+                <label
+                  htmlFor="clear-all-reason"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700"
+                >
+                  Audit Reason <span className="text-red-600">*</span> (min 10 characters)
+                </label>
+                <textarea
+                  id="clear-all-reason"
+                  rows={3}
+                  required
+                  value={clearAllReason}
+                  onChange={(e) => setClearAllReason(e.target.value)}
+                  disabled={clearingAll}
+                  placeholder="e.g., Administrator resetting test locks for a fresh staging verification"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-800 focus:outline-none disabled:bg-slate-50"
+                />
+                <div className="mt-1 flex justify-between text-[11px] text-slate-400">
+                  <span>Recorded permanently in audit_logs</span>
+                  <span>{clearAllReason.trim().length}/10 min chars</span>
+                </div>
+              </div>
+
+              {clearAllError && (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+                  {clearAllError}
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowClearAllModal(false)}
+                  disabled={clearingAll}
+                  className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={clearingAll || clearAllReason.trim().length < 10}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  {clearingAll ? "Clearing Locks..." : `Clear All (${lockedCount}) Locks`}
                 </button>
               </div>
             </form>

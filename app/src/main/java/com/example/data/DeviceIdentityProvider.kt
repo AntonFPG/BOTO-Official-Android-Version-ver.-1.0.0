@@ -29,8 +29,21 @@ class DeviceIdentityProvider(context: Context) {
     }
 
     fun recordLockedVoterUid(electionId: String, uid: String) {
-        if (electionId.isBlank() || uid.isBlank()) return
-        prefs.edit().putString("$KEY_LOCK_PREFIX$electionId", uid).apply()
+        if (electionId.isBlank()) return
+        if (uid.isBlank()) {
+            prefs.edit().remove("$KEY_LOCK_PREFIX$electionId").apply()
+        } else {
+            prefs.edit().putString("$KEY_LOCK_PREFIX$electionId", uid).apply()
+        }
+    }
+
+    fun clearLockedVoterUid(electionId: String) {
+        if (electionId.isBlank()) return
+        prefs.edit().remove("$KEY_LOCK_PREFIX$electionId").apply()
+    }
+
+    fun clearAllLocks() {
+        prefs.edit().clear().apply()
     }
 
     @SuppressLint("HardwareIds")

@@ -88,17 +88,6 @@ class FirebaseVoterRepository(
                 ?.takeIf { it.status != "revoked" }
 
             if (keyDoc != null && keyDoc.status == "voted") {
-                val cachedLockedUid = localLockUidReader(keyDoc.electionId)
-                if (!cachedLockedUid.isNullOrBlank() && cachedLockedUid != currentUserId) {
-                    return Result.success(
-                        BoothContextResponse(
-                            ok = false,
-                            code = CODE_DEVICE_LOCKED_OTHER_VOTER,
-                            message = MSG_DEVICE_LOCKED_OTHER_VOTER
-                        )
-                    )
-                }
-
                 currentPath = "device_locks/${keyDoc.electionId}_$myDeviceHash"
                 currentOp = OperationType.GET
                 val currentDeviceLockSnap = db.collection("device_locks")
@@ -117,6 +106,8 @@ class FirebaseVoterRepository(
                             )
                         )
                     }
+                } else {
+                    localLockWriter(keyDoc.electionId, "")
                 }
 
                 currentPath = "vote_claims/${keyDoc.electionId}_$currentUserId"
@@ -178,17 +169,6 @@ class FirebaseVoterRepository(
 
             for (electionSnap in activeElections.documents) {
                 val electionId = electionSnap.id
-                val cachedLockedUid = localLockUidReader(electionId)
-                if (!cachedLockedUid.isNullOrBlank() && cachedLockedUid != currentUserId) {
-                    return Result.success(
-                        BoothContextResponse(
-                            ok = false,
-                            code = CODE_DEVICE_LOCKED_OTHER_VOTER,
-                            message = MSG_DEVICE_LOCKED_OTHER_VOTER
-                        )
-                    )
-                }
-
                 currentPath = "device_locks/${electionId}_$myDeviceHash"
                 currentOp = OperationType.GET
                 val lockSnap = db.collection("device_locks")
@@ -208,6 +188,8 @@ class FirebaseVoterRepository(
                             )
                         )
                     }
+                } else {
+                    localLockWriter(electionId, "")
                 }
             }
 
@@ -303,17 +285,6 @@ class FirebaseVoterRepository(
             }
 
             // Check server-side device lock for this election before allowing QR/manual login
-            val cachedLockedUid = localLockUidReader(keyDoc.electionId)
-            if (!cachedLockedUid.isNullOrBlank() && cachedLockedUid != uid) {
-                return Result.success(
-                    BoothContextResponse(
-                        ok = false,
-                        code = CODE_DEVICE_LOCKED_OTHER_VOTER,
-                        message = MSG_DEVICE_LOCKED_OTHER_VOTER
-                    )
-                )
-            }
-
             currentPath = "device_locks/${keyDoc.electionId}_$myDeviceHash"
             currentOp = OperationType.GET
             val deviceLockSnap = db.collection("device_locks")
@@ -332,6 +303,8 @@ class FirebaseVoterRepository(
                         )
                     )
                 }
+            } else {
+                localLockWriter(keyDoc.electionId, "")
             }
 
             // Check whether this Google account already voted on another device in this election
@@ -508,6 +481,8 @@ class FirebaseVoterRepository(
                         )
                     )
                 }
+            } else {
+                localLockWriter(electionId, "")
             }
 
             // Check whether this Google account already has an immutable vote claim for this election

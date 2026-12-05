@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Lock,
 } from "lucide-react";
 import {
   db,
@@ -65,9 +66,14 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
     );
   }
 
+  const isLocked =
+    election.status === "closed" ||
+    election.status === "archived" ||
+    new Date(election.ends_at).getTime() <= Date.now();
+
   const handleProvision = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!db) return;
+    if (!db || isLocked) return;
     setIssuing(true);
     setError(null);
     try {
@@ -111,7 +117,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
   };
 
   const handleRevoke = async (record: VoterKeyRecord) => {
-    if (!db) return;
+    if (!db || isLocked) return;
     const reason = window.prompt(
       `Revoke key ${record.key_prefix}...? Enter brief reason:`,
       "Issued in error / replaced",
@@ -164,65 +170,81 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="no-print rounded-2xl border border-slate-200 bg-white p-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      {isLocked && (
+        <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+          <div className="rounded-xl bg-amber-100 p-2.5 text-amber-800">
+            <Lock className="h-5 w-5" />
+          </div>
           <div>
-            <h3 className="text-base font-bold text-slate-900">
-              Generate Voter Keys & Printable QR Passes
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Keys are SHA-256 hashed in browser before saving to Firestore. Print or export this batch right after generating.
+            <div className="text-sm font-bold">Election Closed — Voter Key Provisioning Locked</div>
+            <p className="mt-0.5 text-xs text-amber-800/80">
+              Voting has ended for {election.title}. Key provisioning and revocation are disabled. Voter registry records remain visible below for audit and verification purposes.
             </p>
           </div>
         </div>
+      )}
 
-        {error && (
-          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
-            {error}
+      {!isLocked && (
+        <div className="no-print rounded-2xl border border-slate-200 bg-white p-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Generate Voter Keys & Printable QR Passes
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Keys are SHA-256 hashed in browser before saving to Firestore. Print or export this batch right after generating.
+              </p>
+            </div>
           </div>
-        )}
 
-        <form
-          onSubmit={handleProvision}
-          className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-4 sm:items-end"
-        >
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Number of Keys (1–250)
-            </label>
-            <input
-              type="number"
-              min={1}
-              max={250}
-              required
-              value={count}
-              onChange={(e) => setCount(Number(e.target.value) || 1)}
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-semibold text-slate-600">
-              Precinct / Group Label
-            </label>
-            <input
-              type="text"
-              required
-              value={labelOrGroup}
-              onChange={(e) => setLabelOrGroup(e.target.value)}
-              placeholder="e.g., Grade 12 - STEM or District 1"
-              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={issuing}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1E3A8A] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
+          {error && (
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700">
+              {error}
+            </div>
+          )}
+
+          <form
+            onSubmit={handleProvision}
+            className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-4 sm:items-end"
           >
-            <PlusCircle className="h-4 w-4" />
-            {issuing ? "Generating..." : "Generate QR Batch"}
-          </button>
-        </form>
-      </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Number of Keys (1–250)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={250}
+                required
+                value={count}
+                onChange={(e) => setCount(Number(e.target.value) || 1)}
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-600">
+                Precinct / Group Label
+              </label>
+              <input
+                type="text"
+                required
+                value={labelOrGroup}
+                onChange={(e) => setLabelOrGroup(e.target.value)}
+                placeholder="e.g., Grade 12 - STEM or District 1"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={issuing}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1E3A8A] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#15296B] disabled:opacity-50"
+            >
+              <PlusCircle className="h-4 w-4" />
+              {issuing ? "Generating..." : "Generate QR Batch"}
+            </button>
+          </form>
+        </div>
+      )}
 
       {issuedBatch.length > 0 && (
         <div className="rounded-2xl border border-emerald-200 bg-white p-6">
@@ -365,7 +387,9 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                       {k.receipt_code ?? k.revoked_reason ?? "—"}
                     </td>
                     <td className="py-2.5 text-right">
-                      {k.status !== "voted" && k.status !== "revoked" ? (
+                      {isLocked ? (
+                        <span className="text-xs text-slate-400">Locked</span>
+                      ) : k.status !== "voted" && k.status !== "revoked" ? (
                         <button
                           onClick={() => handleRevoke(k)}
                           className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50"
