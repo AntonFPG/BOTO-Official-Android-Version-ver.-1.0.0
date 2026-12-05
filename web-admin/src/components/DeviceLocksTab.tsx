@@ -8,7 +8,7 @@ import {
   Unlock,
   X,
 } from "lucide-react";
-import { callResetDeviceBinding } from "../lib/firebase";
+import { resetDeviceBindingSpark } from "../lib/firebase";
 import type {
   DeviceLockRecord,
   Election,
@@ -36,6 +36,7 @@ interface DeviceLockRow {
   voterName: string | null;
   voterEmail: string | null;
   keyStatus: "voted";
+  rawDeviceHash: string | null;
   deviceHashPrefix: string | null;
   lockStatus: "locked" | "reset";
   lockedAt: string | null;
@@ -114,6 +115,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
         voterName: key.voter_name,
         voterEmail: key.voter_email,
         keyStatus: "voted",
+        rawDeviceHash: isReset || !rawHash ? null : rawHash,
         deviceHashPrefix: isReset || !rawHash ? null : rawHash.slice(0, 8),
         lockStatus: isReset ? "reset" : "locked",
         lockedAt: lock?.created_at ?? key.voted_at,
@@ -184,9 +186,11 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
     setSubmitting(true);
     setModalError(null);
     try {
-      const res = await callResetDeviceBinding({
+      const res = await resetDeviceBindingSpark({
         electionId: election.id,
         voterUid: selectedRow.voterUid,
+        keyId: selectedRow.keyId,
+        knownDeviceHash: selectedRow.rawDeviceHash,
         reason: trimmed,
       });
       setOptimisticResets((prev) => ({
@@ -207,13 +211,10 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
     } catch (err) {
       const fbErr = err as { code?: string; message?: string };
       const rawMessage = fbErr?.message ?? "";
-      const isInternal =
-        fbErr?.code === "functions/internal" ||
-        rawMessage.trim().toLowerCase() === "internal";
-      const message = isInternal
-        ? "Cloud Function 'resetDeviceBinding' returned an internal error (most commonly because Cloud Functions have not been deployed to Firebase yet — run 'firebase deploy --only functions' on a Blaze plan project)."
-        : rawMessage ||
-          "Failed to remove device lock. Check Cloud Functions deployment and permissions.";
+      const message =
+        fbErr?.code === "permission-denied"
+          ? "Permission denied by Firestore security rules. Ensure you are signed in as an admin and latest Firestore rules are deployed."
+          : rawMessage || "Failed to remove device lock.";
       setModalError(message);
     } finally {
       setSubmitting(false);

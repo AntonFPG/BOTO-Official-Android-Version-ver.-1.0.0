@@ -30,12 +30,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
@@ -133,7 +128,7 @@ class FirebaseVoterRepository(
                 val isResetPending = keyDoc.resetPending || (claimSnap.getBoolean("resetPending") == true)
 
                 if (isResetPending) {
-                    val rebindResult = invokeBindDeviceAfterReset(keyDoc.electionId, myDeviceHash)
+                    val rebindResult = invokeBindDeviceAfterReset(keyDoc.electionId, keyDoc.keyHash, myDeviceHash)
                     if (rebindResult.isFailure) {
                         val err = rebindResult.exceptionOrNull()
                         if (err is DeviceLockConflictException) {
@@ -349,7 +344,7 @@ class FirebaseVoterRepository(
             if (existingClaim.exists()) {
                 val isResetPending = keyDoc.resetPending || (existingClaim.getBoolean("resetPending") == true)
                 if (isResetPending) {
-                    val rebindResult = invokeBindDeviceAfterReset(keyDoc.electionId, myDeviceHash)
+                    val rebindResult = invokeBindDeviceAfterReset(keyDoc.electionId, keyHash, myDeviceHash)
                     if (rebindResult.isFailure) {
                         val err = rebindResult.exceptionOrNull()
                         if (err is DeviceLockConflictException) {
@@ -525,7 +520,7 @@ class FirebaseVoterRepository(
             if (hasVoted) {
                 val isResetPending = keyDoc.resetPending || (claimSnap.getBoolean("resetPending") == true)
                 if (isResetPending) {
-                    val rebindResult = invokeBindDeviceAfterReset(electionId, myDeviceHash)
+                    val rebindResult = invokeBindDeviceAfterReset(electionId, keyDoc.keyHash, myDeviceHash)
                     if (rebindResult.isFailure) {
                         val err = rebindResult.exceptionOrNull()
                         if (err is DeviceLockConflictException) {
@@ -1022,80 +1017,115 @@ class FirebaseVoterRepository(
         }
     }
 
-    private suspend fun invokeBindDeviceAfterReset(electionId: String, deviceHash: String): Result<Unit> {
+    private suspend fun invokeBindDeviceAfterReset(
+        electionId: String,
+        keyHash: String,
+        deviceHash: String
+    ): Result<Unit> {
         rebindDeviceCaller?.let { return it(electionId, deviceHash) }
-        return callBindDeviceAfterReset(electionId, deviceHash)
+        return callBindDeviceAfterReset(electionId, keyHash, deviceHash)
     }
 
-    private suspend fun callBindDeviceAfterReset(electionId: String, deviceHash: String): Result<Unit> {
-        val currentUser = auth.currentUser
+    private suspend fun callBindDeviceAfterReset(
+        electionId: String,
+        keyHashParam: String,
+        deviceHash: String
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid
             ?: return Result.failure(IllegalStateException("Please sign in to bind your replacement device."))
-        val tokenResult = try {
-            currentUser.getIdToken(false).await()
-        } catch (e: Exception) {
-            return Result.failure(IllegalStateException("Unable to authenticate replacement device.", e))
-        }
-        val idToken = tokenResult.token?.takeIf { it.isNotBlank() }
-            ?: return Result.failure(IllegalStateException("Missing authentication token."))
-        val projectId = db.app.options.projectId?.takeIf { it.isNotBlank() }
-            ?: "gen-lang-client-0447630105"
-        val endpoint = "https://$FUNCTIONS_REGION-$projectId.cloudfunctions.net/bindDeviceAfterReset"
+        val lockId = "${electionId}_$deviceHash"
+        val claimId = "${electionId}_$uid"
+        val currentPath = "device_locks/$lockId (rebind batch)"
 
-        return withContext(Dispatchers.IO) {
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    connectTimeout = 10_000
-                    readTimeout = 15_000
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("Authorization", "Bearer $idToken")
+        return try {
+            val existingLock = db.collection("device_locks").document(lockId).get(Source.SERVER).await()
+            if (existingLock.exists()) {
+                val lockedUid = existingLock.getString("uid")
+                if (!lockedUid.isNullOrBlank() && lockedUid != uid) {
+                    localLockWriter(electionId, lockedUid)
+                    return Result.failure(DeviceLockConflictException(MSG_DEVICE_LOCKED_OTHER_VOTER))
                 }
+            }
 
-                val payload = JSONObject().apply {
-                    put("data", JSONObject().apply {
-                        put("electionId", electionId)
-                        put("deviceHash", deviceHash)
-                    })
-                }.toString()
+            val resolvedKeyHash = keyHashParam.takeIf { it.isNotBlank() }
+                ?: db.collection("vote_claims").document(claimId).get(Source.SERVER).await()
+                    .getString("keyHash")
+                    .orEmpty()
+            if (resolvedKeyHash.isBlank()) {
+                return Result.failure(
+                    IllegalStateException("Voter pass record is missing for replacement device binding.")
+                )
+            }
 
-                conn.outputStream.use { os ->
-                    os.write(payload.toByteArray(Charsets.UTF_8))
-                }
-
-                val statusCode = conn.responseCode
-                val bodyText = (if (statusCode in 200..299) conn.inputStream else conn.errorStream)
-                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-
-                if (statusCode in 200..299) {
-                    Log.d("VoterAuth", "Bound replacement device via bindDeviceAfterReset")
-                    Result.success(Unit)
-                } else {
-                    val errorJson = runCatching { JSONObject(bodyText).optJSONObject("error") }.getOrNull()
-                    val errorStatus = errorJson?.optString("status").orEmpty()
-                    val errorMsg = errorJson?.optString("message")
-                        ?.takeIf { it.isNotBlank() }
-                        ?: "Server rejected replacement device binding (HTTP $statusCode)."
-                    if (errorStatus == "ALREADY_EXISTS") {
-                        Result.failure(DeviceLockConflictException(errorMsg))
-                    } else {
-                        Result.failure(IllegalStateException(errorMsg))
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("VoterAuth", "bindDeviceAfterReset call failed: ${e.message}", e)
-                Result.failure(
-                    IllegalStateException(
-                        "Unable to reach server to bind replacement device. Connect to the internet and retry.",
-                        e
+            val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(20)}"
+            db.runBatch { batch ->
+                batch.set(
+                    db.collection("device_locks").document(lockId),
+                    mapOf(
+                        "electionId" to electionId,
+                        "uid" to uid,
+                        "keyHash" to resolvedKeyHash,
+                        "deviceHash" to deviceHash,
+                        "createdAt" to FieldValue.serverTimestamp()
                     )
                 )
-            } finally {
-                conn?.disconnect()
+                batch.update(
+                    db.collection("voter_keys").document(resolvedKeyHash),
+                    mapOf(
+                        "deviceHash" to deviceHash,
+                        "resetPending" to false,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.update(
+                    db.collection("vote_claims").document(claimId),
+                    mapOf(
+                        "deviceHash" to deviceHash,
+                        "resetPending" to false
+                    )
+                )
+                batch.set(
+                    db.collection("audit_logs").document(logId),
+                    mapOf(
+                        "electionId" to electionId,
+                        "actorType" to "voter",
+                        "actorUid" to uid,
+                        "eventType" to "device_rebound_after_reset",
+                        "details" to mapOf(
+                            "action" to "device_rebound_after_reset",
+                            "electionId" to electionId,
+                            "voterUid" to uid,
+                            "newDeviceHashPrefix" to deviceHash.take(8)
+                        ),
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.await()
+
+            Log.d("VoterAuth", "Bound replacement device via atomic Spark batch")
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, currentPath)
+            val fbEx = e as? FirebaseFirestoreException
+            if (fbEx?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                val conflictUid = runCatching {
+                    db.collection("device_locks").document(lockId).get(Source.SERVER).await().getString("uid")
+                }.getOrNull()
+                if (!conflictUid.isNullOrBlank() && conflictUid != uid) {
+                    localLockWriter(electionId, conflictUid)
+                    return Result.failure(DeviceLockConflictException(MSG_DEVICE_LOCKED_OTHER_VOTER))
+                }
             }
+            val friendly = when (fbEx?.code) {
+                FirebaseFirestoreException.Code.UNAVAILABLE ->
+                    "Unable to reach server to bind replacement device. Connect to the internet and retry."
+                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    "Replacement device binding was rejected by server security rules. Verify your device reset is still pending."
+                else -> e.localizedMessage ?: "Unable to bind replacement device."
+            }
+            Result.failure(IllegalStateException(friendly, e))
         }
     }
 
@@ -1111,7 +1141,6 @@ class FirebaseVoterRepository(
     class DeviceLockConflictException(message: String) : IllegalStateException(message)
 
     companion object {
-        private const val FUNCTIONS_REGION = "us-central1"
         const val CODE_VOTED_OTHER_DEVICE = "VOTED_OTHER_DEVICE"
         const val CODE_DEVICE_LOCKED_OTHER_VOTER = "DEVICE_LOCKED_OTHER_VOTER"
         const val MSG_VOTED_OTHER_DEVICE = "This voter has already voted on another device."

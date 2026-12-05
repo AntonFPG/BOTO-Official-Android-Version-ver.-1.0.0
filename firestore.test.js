@@ -505,7 +505,7 @@ test("Ballot submissions are strictly unreadable before unlocksAt and readable v
   );
 });
 
-test("Device lock reset & rebind invariants: non-admin rejected, voted voter cannot vote twice after reset, old device blocked after rebind, non-voted reset rejected", async () => {
+test("Device lock reset & rebind invariants: non-admin rejected, admin batch reset works, voted voter cannot vote twice after reset, voter batch rebind works once, old device blocked", async () => {
   const { keyHash, endsAt, past } = await seedElectionFixture({
     keyStatus: "voted",
     scannedByUid: VOTER_A_UID,
@@ -516,8 +516,7 @@ test("Device lock reset & rebind invariants: non-admin rejected, voted voter can
   const deviceBHash = sha256("boto-device-v1:device_b_android_id");
   const now = new Date(Date.now() - 1000);
 
-  // Seed a voter_key that is in post-reset state (status == "voted", deviceHash == null, resetPending == true)
-  // plus existing vote_claim & ballot_submission, and also an unused key for non-voted rejection checks.
+  // Seed a voted voter with an active device lock on Device A, plus unused keys
   await testEnv.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
     await db.collection("voter_keys").doc(keyHash).set({
@@ -528,10 +527,7 @@ test("Device lock reset & rebind invariants: non-admin rejected, voted voter can
       scannedByUid: VOTER_A_UID,
       votedAt: past,
       receiptCode: "RCPT-RESET01",
-      deviceHash: null,
-      resetPending: true,
-      bindingResetAt: past,
-      bindingResetBy: ADMIN_UID,
+      deviceHash: deviceAHash,
       createdAt: past,
       updatedAt: past,
     });
@@ -539,10 +535,14 @@ test("Device lock reset & rebind invariants: non-admin rejected, voted voter can
       electionId: "elec_1",
       uid: VOTER_A_UID,
       keyHash,
-      deviceHash: null,
-      resetPending: true,
-      bindingResetAt: past,
-      bindingResetBy: ADMIN_UID,
+      deviceHash: deviceAHash,
+      createdAt: past,
+    });
+    await db.collection("device_locks").doc(`elec_1_${deviceAHash}`).set({
+      electionId: "elec_1",
+      uid: VOTER_A_UID,
+      keyHash,
+      deviceHash: deviceAHash,
       createdAt: past,
     });
     await db.collection("ballot_submissions").doc(`elec_1_${VOTER_A_UID}`).set({
@@ -575,20 +575,54 @@ test("Device lock reset & rebind invariants: non-admin rejected, voted voter can
   const voterADb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
   const voterBDb = testEnv.authenticatedContext(VOTER_B_UID).firestore();
 
-  // 1. Non-admin cannot list device_locks or write/delete device_locks; admin can list, never client-delete
+  // 1. Non-admin cannot delete device_locks, list election device_locks, or reset a voter
   await assertFails(voterBDb.collection("device_locks").where("electionId", "==", "elec_1").get());
   await assertSucceeds(adminDb.collection("device_locks").where("electionId", "==", "elec_1").get());
+  await assertFails(voterADb.collection("device_locks").doc(`elec_1_${deviceAHash}`).delete());
+  await assertFails(adminDb.collection("device_locks").doc(`elec_1_${deviceAHash}`).delete()); // Standalone delete without resetPending transition must fail
+
+  // Admin cannot reset a non-voted key
   await assertFails(
-    voterADb.collection("device_locks").doc(`elec_1_${deviceBHash}`).set({
-      electionId: "elec_1",
-      uid: VOTER_A_UID,
-      keyHash,
-      deviceHash: deviceBHash,
-      createdAt: now,
+    adminDb.collection("voter_keys").doc(keyHashUnused).update({
+      deviceHash: null,
+      resetPending: true,
+      bindingResetAt: now,
+      bindingResetBy: ADMIN_UID,
+      updatedAt: now,
     })
   );
 
-  // 2. While resetPending == true, voted voter STILL cannot scan another unused key or vote again
+  // 2. Admin performs atomic 4-write Spark reset batch
+  const adminResetBatch = adminDb.batch();
+  adminResetBatch.delete(adminDb.collection("device_locks").doc(`elec_1_${deviceAHash}`));
+  adminResetBatch.update(adminDb.collection("voter_keys").doc(keyHash), {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: now,
+    bindingResetBy: ADMIN_UID,
+    updatedAt: now,
+  });
+  adminResetBatch.update(adminDb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`), {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: now,
+    bindingResetBy: ADMIN_UID,
+  });
+  adminResetBatch.set(adminDb.collection("audit_logs").doc("log_reset_1"), {
+    electionId: "elec_1",
+    actorType: "admin",
+    actorUid: ADMIN_UID,
+    eventType: "device_binding_reset",
+    details: {
+      voterUid: VOTER_A_UID,
+      oldDeviceHashPrefix: deviceAHash.slice(0, 8),
+      reason: "Phone lost during election day",
+    },
+    createdAt: now,
+  });
+  await assertSucceeds(adminResetBatch.commit());
+
+  // 3. While resetPending == true, voted voter STILL cannot scan another unused key or vote again
   await assertFails(
     voterADb.collection("voter_keys").doc(keyHash2).update({
       status: "scanned",
@@ -629,28 +663,35 @@ test("Device lock reset & rebind invariants: non-admin rejected, voted voter can
   });
   await assertFails(dupVoteBatch.commit());
 
-  // 3. Simulate server-side bindDeviceAfterReset to Device B, then verify Device A & double-vote remain blocked
-  await testEnv.withSecurityRulesDisabled(async (ctx) => {
-    const db = ctx.firestore();
-    await db.collection("device_locks").doc(`elec_1_${deviceBHash}`).set({
-      electionId: "elec_1",
-      uid: VOTER_A_UID,
-      keyHash,
-      deviceHash: deviceBHash,
-      createdAt: now,
-    });
-    await db.collection("voter_keys").doc(keyHash).update({
-      deviceHash: deviceBHash,
-      resetPending: false,
-      updatedAt: now,
-    });
-    await db.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`).update({
-      deviceHash: deviceBHash,
-      resetPending: false,
-    });
+  // 4. Voter A atomically binds replacement Device B via Spark rules
+  const rebindBatch = voterADb.batch();
+  rebindBatch.set(voterADb.collection("device_locks").doc(`elec_1_${deviceBHash}`), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash,
+    deviceHash: deviceBHash,
+    createdAt: now,
   });
+  rebindBatch.update(voterADb.collection("voter_keys").doc(keyHash), {
+    deviceHash: deviceBHash,
+    resetPending: false,
+    updatedAt: now,
+  });
+  rebindBatch.update(voterADb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`), {
+    deviceHash: deviceBHash,
+    resetPending: false,
+  });
+  rebindBatch.set(voterADb.collection("audit_logs").doc("log_rebind_1"), {
+    electionId: "elec_1",
+    actorType: "voter",
+    actorUid: VOTER_A_UID,
+    eventType: "device_rebound_after_reset",
+    details: { newDeviceHashPrefix: deviceBHash.slice(0, 8) },
+    createdAt: now,
+  });
+  await assertSucceeds(rebindBatch.commit());
 
-  // Voter B on Device B is now blocked by server rules; Voter A on old Device A is rejected from new key/claim
+  // 5. Voter B on Device B is now blocked; Voter A on old Device A is rejected from new key/claim
   await assertFails(
     voterBDb.collection("voter_keys").doc(keyHashUnused).update({
       status: "scanned",
@@ -669,15 +710,5 @@ test("Device lock reset & rebind invariants: non-admin rejected, voted voter can
       updatedAt: now,
     })
   );
-
-  // 4. Client cannot reset or clear deviceHash on a non-voted or voted voter_key
-  await assertFails(
-    adminDb.collection("voter_keys").doc(keyHashUnused).update({
-      resetPending: true,
-      deviceHash: null,
-      updatedAt: now,
-    })
-  );
-  await assertFails(adminDb.collection("device_locks").doc(`elec_1_${deviceBHash}`).delete());
 });
 

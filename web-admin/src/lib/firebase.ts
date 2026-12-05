@@ -5,12 +5,16 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   getFirestore,
+  query,
   serverTimestamp,
   setDoc,
+  where,
+  writeBatch,
+  type DocumentReference,
   type Firestore,
 } from "firebase/firestore";
-import { getFunctions, httpsCallable, type Functions } from "firebase/functions";
 
 const apiKey = import.meta.env.VITE_FIREBASE_API_KEY as string | undefined;
 const authDomain =
@@ -33,7 +37,6 @@ export const isFirebaseConfigured = Boolean(
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Firestore | null = null;
-let functions: Functions | null = null;
 
 if (isFirebaseConfigured) {
   app = initializeApp({
@@ -44,11 +47,10 @@ if (isFirebaseConfigured) {
   });
   auth = getAuth(app);
   db = getFirestore(app, databaseId);
-  functions = getFunctions(app, "us-central1");
 }
 
 export const googleProvider = new GoogleAuthProvider();
-export { auth, db, functions };
+export { auth, db };
 
 export interface ResetDeviceBindingResponse {
   ok: boolean;
@@ -61,20 +63,152 @@ export interface ResetDeviceBindingResponse {
   bindingResetAt: string;
 }
 
-export async function callResetDeviceBinding(payload: {
+export async function resetDeviceBindingSpark(payload: {
   electionId: string;
   voterUid: string;
+  keyId?: string;
+  knownDeviceHash?: string | null;
   reason: string;
 }): Promise<ResetDeviceBindingResponse> {
-  if (!functions) {
-    throw new Error("Firebase Functions is not configured.");
+  if (!db || !auth?.currentUser) {
+    throw new Error("Please sign in as an administrator before removing a device lock.");
   }
-  const fn = httpsCallable<typeof payload, ResetDeviceBindingResponse>(
-    functions,
-    "resetDeviceBinding",
+
+  const adminUid = auth.currentUser.uid;
+  const electionId = payload.electionId.trim();
+  const voterUid = payload.voterUid.trim();
+  const reason = payload.reason.trim();
+
+  if (!electionId || !voterUid) {
+    throw new Error("Election ID and voter UID are required.");
+  }
+  if (reason.length < 10) {
+    throw new Error("Audit reason must be at least 10 characters.");
+  }
+
+  const claimId = `${electionId}_${voterUid}`;
+  const claimRef = doc(db, "vote_claims", claimId);
+  const claimSnap = await getDoc(claimRef);
+  if (!claimSnap.exists()) {
+    throw new Error("No vote claim found for this voter in the selected election.");
+  }
+  const claimData = claimSnap.data();
+
+  const keyHash = String(claimData.keyHash ?? payload.keyId ?? "").trim();
+  if (!keyHash) {
+    throw new Error("Voter pass hash is missing from the vote claim.");
+  }
+
+  const keyRef = doc(db, "voter_keys", keyHash);
+  const keySnap = await getDoc(keyRef);
+  if (!keySnap.exists()) {
+    throw new Error("Associated voter key record was not found.");
+  }
+  const keyData = keySnap.data();
+  if (keyData.status !== "voted") {
+    throw new Error("Device lock can only be removed for voters whose key status is 'voted'.");
+  }
+
+  const locksSnap = await getDocs(
+    query(
+      collection(db, "device_locks"),
+      where("electionId", "==", electionId),
+      where("uid", "==", voterUid),
+    ),
   );
-  const result = await fn(payload);
-  return result.data;
+  const lockRefsMap = new Map<string, DocumentReference>();
+  for (const lockDoc of locksSnap.docs) {
+    lockRefsMap.set(lockDoc.id, lockDoc.ref);
+  }
+
+  const candidateHashes = new Set<string>();
+  for (const raw of [claimData.deviceHash, keyData.deviceHash, payload.knownDeviceHash]) {
+    if (typeof raw === "string" && raw.trim().length === 64) {
+      candidateHashes.add(raw.trim());
+    }
+  }
+  for (const h of candidateHashes) {
+    const lockId = `${electionId}_${h}`;
+    if (!lockRefsMap.has(lockId)) {
+      const extraLockRef = doc(db, "device_locks", lockId);
+      const extraLockSnap = await getDoc(extraLockRef);
+      if (extraLockSnap.exists()) {
+        lockRefsMap.set(lockId, extraLockRef);
+      }
+    }
+  }
+
+  const alreadyReset =
+    claimData.resetPending === true &&
+    !claimData.deviceHash &&
+    !keyData.deviceHash &&
+    lockRefsMap.size === 0;
+
+  if (alreadyReset) {
+    return {
+      ok: true,
+      status: "already_reset",
+      alreadyReset: true,
+      message: "Device binding is already reset — awaiting replacement device.",
+      electionId,
+      voterUid,
+      oldDeviceHashPrefix: null,
+      bindingResetAt: toIso(claimData.bindingResetAt ?? keyData.bindingResetAt),
+    };
+  }
+
+  const oldHashRaw =
+    (typeof claimData.deviceHash === "string" && claimData.deviceHash) ||
+    (typeof keyData.deviceHash === "string" && keyData.deviceHash) ||
+    payload.knownDeviceHash ||
+    null;
+  const oldDeviceHashPrefix = oldHashRaw ? oldHashRaw.slice(0, 8) : null;
+
+  const batch = writeBatch(db);
+  for (const lockRef of lockRefsMap.values()) {
+    batch.delete(lockRef);
+  }
+  batch.update(keyRef, {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: serverTimestamp(),
+    bindingResetBy: adminUid,
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(claimRef, {
+    deviceHash: null,
+    resetPending: true,
+    bindingResetAt: serverTimestamp(),
+    bindingResetBy: adminUid,
+  });
+  batch.set(doc(collection(db, "audit_logs"), makeId("log")), {
+    electionId,
+    actorType: "admin",
+    actorUid: adminUid,
+    eventType: "device_binding_reset",
+    details: {
+      action: "device_binding_reset",
+      adminUid,
+      voterUid,
+      electionId,
+      oldDeviceHashPrefix,
+      reason,
+    },
+    createdAt: serverTimestamp(),
+  });
+
+  await batch.commit();
+
+  return {
+    ok: true,
+    status: "reset",
+    alreadyReset: false,
+    message: "Device lock removed. Voter can now sign in on a replacement device.",
+    electionId,
+    voterUid,
+    oldDeviceHashPrefix,
+    bindingResetAt: new Date().toISOString(),
+  };
 }
 
 export function toIso(val: unknown): string {

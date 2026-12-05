@@ -142,7 +142,10 @@ service cloud.firestore {
       return isValidId(data.electionId) &&
              data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
              isValidKeyHash(data.keyHash) &&
-             isValidKeyHash(data.deviceHash) &&
+             (data.deviceHash == null || isValidKeyHash(data.deviceHash)) &&
+             (!('resetPending' in data) || data.resetPending == null || data.resetPending is bool) &&
+             (!('bindingResetAt' in data) || data.bindingResetAt == null || data.bindingResetAt is timestamp) &&
+             (!('bindingResetBy' in data) || data.bindingResetBy == null || (data.bindingResetBy is string && data.bindingResetBy.size() >= 1 && data.bindingResetBy.size() <= 128)) &&
              isRecentServerTimestamp(data.createdAt);
     }
 
@@ -351,40 +354,85 @@ service cloud.firestore {
                        isValidVoterKey(incoming()) &&
                        exists(/databases/$(database)/documents/elections/$(incoming().electionId));
 
-      allow update: if isSignedIn() && isValidKeyHash(keyHash) && isValidVoterKey(incoming()) &&
+      // Tiered atomic updates: bind inc/ext/uid/eid once and avoid redundant cross-collection lookups
+      function canAdminRevokeVoterKey(inc, ext) {
+        return ext.status in ['unused', 'scanned'] &&
+               inc.status == 'revoked' &&
+               isAdmin() &&
+               inc.diff(ext).affectedKeys().hasOnly(['status', 'revokedReason', 'updatedAt']) &&
+               (!('revokedReason' in inc) || inc.revokedReason == null || (inc.revokedReason is string && inc.revokedReason.size() <= 200));
+      }
+
+      function canVoterScanVoterKey(inc, ext, eid, uid) {
+        return ext.status == 'unused' &&
+               inc.status == 'scanned' &&
+               inc.scannedByUid == uid &&
+               inc.deviceHash is string &&
+               inc.deviceHash.size() == 64 &&
+               isRecentServerTimestamp(inc.scannedAt) &&
+               inc.diff(ext).affectedKeys().hasOnly(['status', 'scannedByUid', 'scannedAt', 'deviceHash', 'voterEmail', 'voterName', 'updatedAt']) &&
+               get(/databases/$(database)/documents/elections/$(eid)).data.status == 'active' &&
+               !exists(/databases/$(database)/documents/vote_claims/$(eid + '_' + uid)) &&
+               !exists(/databases/$(database)/documents/device_locks/$(eid + '_' + inc.deviceHash));
+      }
+
+      function canVoterCastVoterKey(kHash, inc, ext, eid, uid) {
+        return ext.status in ['unused', 'scanned'] &&
+               inc.status == 'voted' &&
+               inc.scannedByUid == uid &&
+               (!('scannedByUid' in ext) || ext.scannedByUid == null || ext.scannedByUid == uid) &&
+               inc.deviceHash is string &&
+               inc.deviceHash.size() == 64 &&
+               isRecentServerTimestamp(inc.votedAt) &&
+               inc.receiptCode is string && inc.receiptCode.size() >= 6 && inc.receiptCode.size() <= 32 &&
+               inc.diff(ext).affectedKeys().hasOnly(['status', 'scannedByUid', 'votedAt', 'receiptCode', 'deviceHash', 'voterEmail', 'voterName', 'updatedAt']) &&
+               getAfter(/databases/$(database)/documents/vote_claims/$(eid + '_' + uid)).data.keyHash == kHash;
+      }
+
+      function canVoterRebindVoterKey(inc, ext, eid, uid) {
+        return ext.status == 'voted' &&
+               inc.status == 'voted' &&
+               ext.scannedByUid == uid &&
+               ext.resetPending == true &&
+               inc.scannedByUid == uid &&
+               inc.votedAt == ext.votedAt &&
+               inc.receiptCode == ext.receiptCode &&
+               inc.deviceHash is string &&
+               inc.deviceHash.size() == 64 &&
+               inc.resetPending == false &&
+               inc.diff(ext).affectedKeys().hasOnly(['deviceHash', 'resetPending', 'updatedAt']) &&
+               getAfter(/databases/$(database)/documents/device_locks/$(eid + '_' + inc.deviceHash)).data.uid == uid;
+      }
+
+      function canAdminResetVoterKey(inc, ext, eid, uid) {
+        return ext.status == 'voted' &&
+               inc.status == 'voted' &&
+               inc.deviceHash == null &&
+               inc.resetPending == true &&
+               isAdmin() &&
+               (!('resetPending' in ext) || ext.resetPending != true || ext.deviceHash != null) &&
+               inc.scannedByUid == ext.scannedByUid &&
+               inc.votedAt == ext.votedAt &&
+               inc.receiptCode == ext.receiptCode &&
+               isRecentServerTimestamp(inc.bindingResetAt) &&
+               inc.bindingResetBy == uid &&
+               inc.diff(ext).affectedKeys().hasOnly(['deviceHash', 'resetPending', 'bindingResetAt', 'bindingResetBy', 'updatedAt']) &&
+               (!('deviceHash' in ext) || ext.deviceHash == null || !existsAfter(/databases/$(database)/documents/device_locks/$(eid + '_' + ext.deviceHash))) &&
+               getAfter(/databases/$(database)/documents/vote_claims/$(eid + '_' + ext.scannedByUid)).data.resetPending == true;
+      }
+
+      allow update: if isSignedIn() &&
+                       keyHash.size() == 64 &&
                        incoming().electionId == existing().electionId &&
                        incoming().keyPrefix == existing().keyPrefix &&
                        incoming().labelOrGroup == existing().labelOrGroup &&
-                       incoming().createdAt == existing().createdAt && (
-                         // Tier 1: Admin revoking an unvoted pass
-                         (isAdmin() &&
-                          existing().status in ['unused', 'scanned'] &&
-                          incoming().status == 'revoked' &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedReason', 'updatedAt'])) ||
-                         // Tier 2A: Voter claiming an unused key when scanning
-                         (existing().status == 'unused' &&
-                          incoming().status == 'scanned' &&
-                          incoming().scannedByUid == request.auth.uid &&
-                          isValidKeyHash(incoming().deviceHash) &&
-                          isRecentServerTimestamp(incoming().scannedAt) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'scannedAt', 'deviceHash', 'voterEmail', 'voterName', 'updatedAt']) &&
-                          get(/databases/$(database)/documents/elections/$(existing().electionId)).data.status == 'active' &&
-                          !exists(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + request.auth.uid)) &&
-                          !exists(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash))) ||
-                         // Tier 2B: Atomic vote casting batch transition -> 'voted'
-                         (existing().status in ['unused', 'scanned'] &&
-                          (!('scannedByUid' in existing()) || existing().scannedByUid == null || existing().scannedByUid == request.auth.uid) &&
-                          incoming().status == 'voted' &&
-                          incoming().scannedByUid == request.auth.uid &&
-                          isValidKeyHash(incoming().deviceHash) &&
-                          isRecentServerTimestamp(incoming().votedAt) &&
-                          incoming().receiptCode is string &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'votedAt', 'receiptCode', 'deviceHash', 'voterEmail', 'voterName', 'updatedAt']) &&
-                          !exists(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash)) &&
-                          getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + request.auth.uid)).data.keyHash == keyHash &&
-                          getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + request.auth.uid)).data.deviceHash == incoming().deviceHash &&
-                          getAfter(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash)).data.uid == request.auth.uid &&
-                          existsAfter(/databases/$(database)/documents/ballot_submissions/$(existing().electionId + '_' + request.auth.uid)))
+                       incoming().createdAt == existing().createdAt &&
+                       isRecentServerTimestamp(incoming().updatedAt) && (
+                         canAdminRevokeVoterKey(incoming(), existing()) ||
+                         canVoterScanVoterKey(incoming(), existing(), existing().electionId, request.auth.uid) ||
+                         canVoterCastVoterKey(keyHash, incoming(), existing(), existing().electionId, request.auth.uid) ||
+                         canVoterRebindVoterKey(incoming(), existing(), existing().electionId, request.auth.uid) ||
+                         canAdminResetVoterKey(incoming(), existing(), existing().electionId, request.auth.uid)
                        );
 
       allow delete: if false;
@@ -407,6 +455,7 @@ service cloud.firestore {
                        incoming().uid == request.auth.uid &&
                        incoming().keys().hasAll(['electionId', 'uid', 'keyHash', 'deviceHash', 'createdAt']) &&
                        incoming().keys().hasOnly(['electionId', 'uid', 'keyHash', 'deviceHash', 'createdAt']) &&
+                       isValidKeyHash(incoming().deviceHash) &&
                        exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
                        get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status == 'active' &&
                        request.time >= get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.startsAt &&
@@ -419,7 +468,37 @@ service cloud.firestore {
                        existsAfter(/databases/$(database)/documents/device_locks/$(incoming().electionId + '_' + incoming().deviceHash)) &&
                        existsAfter(/databases/$(database)/documents/ballot_submissions/$(claimId));
 
-      allow update, delete: if false;
+      allow update: if isSignedIn() &&
+                       isValidCompositeId(claimId) &&
+                       isValidVoteClaim(incoming()) &&
+                       claimId == existing().electionId + '_' + existing().uid &&
+                       incoming().electionId == existing().electionId &&
+                       incoming().uid == existing().uid &&
+                       incoming().keyHash == existing().keyHash &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Admin clearing device binding while preserving immutable vote claim
+                         (isAdmin() &&
+                          incoming().deviceHash == null &&
+                          incoming().resetPending == true &&
+                          isRecentServerTimestamp(incoming().bindingResetAt) &&
+                          incoming().bindingResetBy == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['deviceHash', 'resetPending', 'bindingResetAt', 'bindingResetBy']) &&
+                          getAfter(/databases/$(database)/documents/voter_keys/$(existing().keyHash)).data.status == 'voted' &&
+                          getAfter(/databases/$(database)/documents/voter_keys/$(existing().keyHash)).data.resetPending == true) ||
+                         // Voter rebinding replacement device after admin reset
+                         (existing().uid == request.auth.uid &&
+                          existing().resetPending == true &&
+                          isValidKeyHash(incoming().deviceHash) &&
+                          incoming().resetPending == false &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['deviceHash', 'resetPending']) &&
+                          !exists(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash)) &&
+                          getAfter(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash)).data.uid == request.auth.uid &&
+                          getAfter(/databases/$(database)/documents/voter_keys/$(existing().keyHash)).data.status == 'voted' &&
+                          getAfter(/databases/$(database)/documents/voter_keys/$(existing().keyHash)).data.deviceHash == incoming().deviceHash &&
+                          getAfter(/databases/$(database)/documents/voter_keys/$(existing().keyHash)).data.resetPending == false)
+                       );
+
+      allow delete: if false;
     }
 
     match /device_locks/{lockId} {
@@ -434,14 +513,33 @@ service cloud.firestore {
                        incoming().uid == request.auth.uid &&
                        incoming().keys().hasAll(['electionId', 'uid', 'keyHash', 'deviceHash', 'createdAt']) &&
                        incoming().keys().hasOnly(['electionId', 'uid', 'keyHash', 'deviceHash', 'createdAt']) &&
-                       exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
-                       get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status == 'active' &&
-                       existsAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)) &&
-                       getAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.deviceHash == incoming().deviceHash &&
-                       getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status == 'voted' &&
-                       existsAfter(/databases/$(database)/documents/ballot_submissions/$(incoming().electionId + '_' + request.auth.uid));
+                       exists(/databases/$(database)/documents/elections/$(incoming().electionId)) && (
+                         // Case 1: Initial atomic ballot cast
+                         (get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status == 'active' &&
+                          !exists(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)) &&
+                          existsAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)) &&
+                          getAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.deviceHash == incoming().deviceHash &&
+                          getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status == 'voted' &&
+                          existsAfter(/databases/$(database)/documents/ballot_submissions/$(incoming().electionId + '_' + request.auth.uid))) ||
+                         // Case 2: Replacement device binding after admin reset (active or closed election)
+                         (get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status in ['active', 'closed'] &&
+                          exists(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)) &&
+                          get(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.resetPending == true &&
+                          get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status == 'voted' &&
+                          get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.scannedByUid == request.auth.uid &&
+                          get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.resetPending == true &&
+                          getAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.deviceHash == incoming().deviceHash &&
+                          getAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.resetPending == false &&
+                          getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.deviceHash == incoming().deviceHash &&
+                          getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.resetPending == false)
+                       );
 
-      allow update, delete: if false;
+      allow update: if false;
+      // Admin may only delete a device lock atomically alongside marking vote_claims resetPending == true
+      allow delete: if isAdmin() &&
+                       isValidCompositeId(lockId) &&
+                       getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + existing().uid)).data.resetPending == true &&
+                       getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + existing().uid)).data.deviceHash == null;
     }
 
     match /ballot_submissions/{ballotId} {
@@ -483,7 +581,7 @@ service cloud.firestore {
                        (
                          (isAdmin() && incoming().actorType == 'admin') ||
                          (incoming().actorType == 'voter' &&
-                          incoming().eventType in ['VOTER_KEY_SCANNED', 'BALLOT_CAST', 'ANOMALY_BLOCKED'])
+                          incoming().eventType in ['VOTER_KEY_SCANNED', 'BALLOT_CAST', 'ANOMALY_BLOCKED', 'device_rebound_after_reset'])
                        );
 
       allow update, delete: if false;
