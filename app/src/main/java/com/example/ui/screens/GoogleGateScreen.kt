@@ -2,27 +2,17 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.HowToVote
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,11 +30,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.ui.attemptAutoSignIn
+import com.example.ui.components.BotoErrorBanner
+import com.example.ui.components.BotoPrimaryButton
+import com.example.ui.components.BotoScrollableCenteredStage
 import com.example.ui.onGoogleSignInClicked
+import com.example.ui.theme.BotoDimens
+import com.example.ui.theme.BotoSpacing
 
 @Composable
 fun GoogleGateScreen(
@@ -73,52 +67,47 @@ fun GoogleGateScreen(
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center
+    BotoScrollableCenteredStage(
+        maxCardWidth = BotoDimens.MaxGateCardWidth,
+        horizontalPadding = BotoSpacing.Medium,
+        verticalPadding = BotoSpacing.Large
     ) {
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 460.dp),
+            modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(BotoSpacing.Large),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+                verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
             ) {
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(68.dp)
+                    modifier = Modifier.size(BotoDimens.AvatarBadgeSize)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Outlined.HowToVote,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(BotoDimens.IconLarge)
                         )
                     }
                 }
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
                 ) {
                     Text(
                         text = stringResource(R.string.google_gate_title),
                         style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
                     Text(
@@ -130,59 +119,39 @@ fun GoogleGateScreen(
                 }
 
                 Surface(
+                    modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(BotoSpacing.Medium),
+                        horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
                         verticalAlignment = Alignment.Top
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Shield,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.secondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(BotoDimens.IconMedium)
                         )
                         Text(
                             text = stringResource(R.string.google_sign_in_privacy),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
                 AnimatedVisibility(visible = authError != null) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.errorContainer
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.ErrorOutline,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = authError.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        }
-                    }
+                    BotoErrorBanner(message = authError.orEmpty())
                 }
 
-                Button(
+                BotoPrimaryButton(
+                    text = stringResource(R.string.google_sign_in_button),
                     onClick = {
                         authError = null
                         isLoading = true
@@ -205,22 +174,12 @@ fun GoogleGateScreen(
                         )
                     },
                     enabled = !isLoading && !isCheckingSilent,
-                    shape = MaterialTheme.shapes.medium,
+                    isLoading = isLoading || isCheckingSilent,
+                    loadingText = stringResource(R.string.google_sign_in_button),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
                         .testTag("google_sign_in_button")
-                ) {
-                    if (isLoading || isCheckingSilent) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Spacer(modifier = Modifier.size(10.dp))
-                    }
-                    Text(stringResource(R.string.google_sign_in_button))
-                }
+                )
             }
         }
     }

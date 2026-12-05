@@ -5,17 +5,22 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,18 +29,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DoNotDisturbAlt
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VerifiedUser
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -43,7 +47,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -59,17 +62,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.CandidateInfo
 import com.example.model.PositionBallotDraft
 import com.example.model.PositionInfo
 import com.example.ui.VoterUiState
+import com.example.ui.components.BotoErrorBanner
+import com.example.ui.components.BotoPrimaryButton
+import com.example.ui.components.BotoSecondaryButton
 import com.example.ui.components.CountdownChip
 import com.example.ui.components.TeamBadge
+import com.example.ui.theme.BotoDimens
+import com.example.ui.theme.BotoSpacing
 import com.example.ui.theme.MonoFontFamily
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BallotScreen(
     state: VoterUiState,
@@ -95,25 +102,25 @@ fun BallotScreen(
         topBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.Small),
+                    verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = state.election?.title.orEmpty(),
                                 style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
@@ -132,7 +139,7 @@ fun BallotScreen(
                         }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
                         ) {
                             if (state.countdownText.isNotBlank()) {
                                 CountdownChip(
@@ -142,11 +149,13 @@ fun BallotScreen(
                             }
                             IconButton(
                                 onClick = onSignOut,
-                                modifier = Modifier.testTag("ballot_sign_out_button")
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("ballot_sign_out_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Outlined.Logout,
-                                    contentDescription = stringResource(R.string.results_sign_out)
+                                    contentDescription = stringResource(R.string.results_logout)
                                 )
                             }
                         }
@@ -156,7 +165,7 @@ fun BallotScreen(
                             progress = { (state.currentStepIndex + 1).toFloat() / positions.size.toFloat() },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(6.dp)
+                                .height(BotoDimens.ProgressBarHeight)
                                 .clip(CircleShape)
                         )
                     }
@@ -171,57 +180,47 @@ fun BallotScreen(
 
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            .padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.Small)
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (state.currentStepIndex > 0) {
-                            OutlinedButton(
+                            BotoSecondaryButton(
+                                text = stringResource(R.string.ballot_previous),
                                 onClick = onPreviousStep,
-                                shape = MaterialTheme.shapes.medium,
+                                leadingIcon = Icons.AutoMirrored.Outlined.ArrowBack,
                                 modifier = Modifier
-                                    .height(50.dp)
+                                    .weight(1f)
+                                    .fillMaxHeight()
                                     .testTag("ballot_previous_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.ballot_previous))
-                            }
+                            )
                         }
 
-                        Button(
+                        BotoPrimaryButton(
+                            text = if (isLastStep) {
+                                stringResource(R.string.ballot_review)
+                            } else {
+                                stringResource(R.string.ballot_next)
+                            },
                             onClick = onNextOrReview,
                             enabled = isStepComplete && !state.isSubmittingBallot,
-                            shape = MaterialTheme.shapes.medium,
+                            trailingIcon = if (isLastStep) {
+                                Icons.Outlined.VerifiedUser
+                            } else {
+                                Icons.AutoMirrored.Outlined.ArrowForward
+                            },
                             modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
+                                .weight(1.35f)
+                                .fillMaxHeight()
                                 .testTag("ballot_next_or_review_button")
-                        ) {
-                            Text(
-                                text = if (isLastStep) {
-                                    stringResource(R.string.ballot_review)
-                                } else {
-                                    stringResource(R.string.ballot_next)
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = if (isLastStep) Icons.Outlined.VerifiedUser else Icons.AutoMirrored.Outlined.ArrowForward,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -236,12 +235,12 @@ fun BallotScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(32.dp),
+                        .padding(BotoSpacing.XLarge),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = "No ballot positions configured yet.",
+                        text = stringResource(R.string.ballot_no_positions),
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
@@ -251,13 +250,16 @@ fun BallotScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .widthIn(max = 600.dp)
+                        .widthIn(max = BotoDimens.MaxContentWidth)
                         .align(Alignment.TopCenter),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(
+                        horizontal = BotoSpacing.Medium,
+                        vertical = BotoSpacing.Medium
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
                 ) {
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)) {
                             Text(
                                 text = currentPosition.title,
                                 style = MaterialTheme.typography.headlineMedium,
@@ -270,28 +272,31 @@ fun BallotScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
                             ) {
                                 Text(
                                     text = stringResource(R.string.ballot_rank_instruction),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.align(Alignment.CenterVertically)
                                 )
                                 if (draft.rankedCandidateIds.isNotEmpty() || draft.isAbstain) {
                                     TextButton(
                                         onClick = { onClearRanks(currentPosition.id) },
-                                        modifier = Modifier.testTag("clear_ranks_button")
+                                        modifier = Modifier
+                                            .align(Alignment.CenterVertically)
+                                            .defaultMinSize(minHeight = BotoDimens.TouchTargetMin)
+                                            .testTag("clear_ranks_button")
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Refresh,
                                             contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(BotoDimens.IconSmall)
                                         )
-                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Spacer(modifier = Modifier.width(BotoSpacing.XSmall))
                                         Text(stringResource(R.string.ballot_clear_ranks))
                                     }
                                 }
@@ -301,29 +306,7 @@ fun BallotScreen(
 
                     item {
                         AnimatedVisibility(visible = state.ballotError != null) {
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = MaterialTheme.colorScheme.errorContainer
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ErrorOutline,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                    Text(
-                                        text = state.ballotError.orEmpty(),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                }
-                            }
+                            BotoErrorBanner(message = state.ballotError.orEmpty())
                         }
                     }
 
@@ -339,7 +322,7 @@ fun BallotScreen(
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(BotoSpacing.XSmall))
                         AbstainCard(
                             isSelected = draft.isAbstain,
                             onClick = { onToggleAbstain(currentPosition.id) }
@@ -400,18 +383,21 @@ private fun CandidateRankCard(
             .testTag("candidate_card_${candidate.id}"),
         shape = MaterialTheme.shapes.medium,
         color = if (isDimmed) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f) else cardColor,
-        border = BorderStroke(if (isRanked) 2.dp else 1.dp, borderColor)
+        border = BorderStroke(
+            if (isRanked) BotoDimens.BorderSelected else BotoDimens.BorderThin,
+            borderColor
+        )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(BotoSpacing.Medium),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
         ) {
             // Rank Pill
             Surface(
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(BotoDimens.RankPillSize),
                 shape = CircleShape,
                 color = if (isRanked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
             ) {
@@ -427,7 +413,7 @@ private fun CandidateRankCard(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
             ) {
                 Text(
                     text = candidate.fullName,
@@ -464,16 +450,16 @@ private fun AbstainCard(
         shape = MaterialTheme.shapes.medium,
         color = if (isSelected) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
         border = BorderStroke(
-            width = if (isSelected) 2.dp else 1.dp,
+            width = if (isSelected) BotoDimens.BorderSelected else BotoDimens.BorderThin,
             color = if (isSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.outline
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
+                .padding(BotoSpacing.Medium),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
         ) {
             Icon(
                 imageVector = if (isSelected) Icons.Outlined.CheckCircle else Icons.Outlined.DoNotDisturbAlt,
@@ -508,26 +494,35 @@ private fun BallotReviewContent(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .imePadding()
+            .padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.Small),
+        verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
     ) {
         Text(
             text = stringResource(R.string.ballot_review_title),
             style = MaterialTheme.typography.headlineSmall
         )
-        Surface(
-            shape = MaterialTheme.shapes.small,
-            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
-        ) {
-            Text(
-                text = stringResource(R.string.ballot_review_warning),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.padding(12.dp)
-            )
-        }
 
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f)
+            ) {
+                Text(
+                    text = stringResource(R.string.ballot_review_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(BotoSpacing.Medium)
+                )
+            }
+
             positions.forEach { pos ->
                 val draft = drafts[pos.id] ?: PositionBallotDraft()
                 val candidatesById = pos.candidates.associateBy { it.id }
@@ -535,13 +530,13 @@ private fun BallotReviewContent(
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(BotoSpacing.Medium),
+                        verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
                     ) {
                         Text(
                             text = pos.title,
@@ -561,7 +556,7 @@ private fun BallotReviewContent(
                                 if (cand != null) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
                                     ) {
                                         Text(
                                             text = ordinalLabel(idx + 1),
@@ -593,42 +588,32 @@ private fun BallotReviewContent(
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Max),
+            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
         ) {
-            OutlinedButton(
+            BotoSecondaryButton(
+                text = stringResource(R.string.ballot_edit_button),
                 onClick = onCancel,
                 enabled = !isSubmitting,
-                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .weight(1f)
-                    .height(50.dp)
-            ) {
-                Text("Edit")
-            }
-            Button(
+                    .fillMaxHeight()
+            )
+            BotoPrimaryButton(
+                text = stringResource(R.string.ballot_cast_button),
                 onClick = onCastFinalBallot,
                 enabled = !isSubmitting,
-                shape = MaterialTheme.shapes.medium,
+                isLoading = isSubmitting,
+                loadingText = stringResource(R.string.ballot_casting),
                 modifier = Modifier
-                    .weight(2f)
-                    .height(50.dp)
+                    .weight(1.75f)
+                    .fillMaxHeight()
                     .testTag("cast_final_ballot_button")
-            ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.ballot_casting))
-                } else {
-                    Text(stringResource(R.string.ballot_cast_button))
-                }
-            }
+            )
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(BotoSpacing.Small))
     }
 }
 

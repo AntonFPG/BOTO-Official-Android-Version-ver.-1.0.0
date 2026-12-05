@@ -15,12 +15,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -35,11 +39,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.QrCodeScanner
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +49,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -59,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -75,7 +76,13 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.ui.VoterUiState
+import com.example.ui.components.BotoErrorBanner
+import com.example.ui.components.BotoPrimaryButton
+import com.example.ui.theme.BotoDimens
+import com.example.ui.theme.BotoSpacing
 import com.example.ui.theme.MonoFontFamily
+import com.example.ui.theme.ScannerBackdrop
+import com.example.ui.theme.ScannerOverlayInk
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -109,7 +116,7 @@ fun AuthScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -117,236 +124,240 @@ fun AuthScreen(
             .navigationBarsPadding()
             .imePadding()
     ) {
+        val scannerHeight = if (maxHeight < 520.dp) {
+            BotoDimens.ScannerMinHeight
+        } else {
+            (maxHeight * 0.34f).coerceIn(
+                BotoDimens.ScannerMinHeight,
+                BotoDimens.ScannerMaxHeight
+            )
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 560.dp)
-                .align(Alignment.TopCenter)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.Medium),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Minimalist Civic Header with Signed-In Account & Switch Option
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.small,
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.QrCodeScanner,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = stringResource(R.string.auth_title),
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onBackground
-                        )
-                        Text(
-                            text = state.signedInEmail ?: stringResource(R.string.auth_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-                IconButton(
-                    onClick = onSignOutGoogle,
-                    modifier = Modifier.testTag("auth_sign_out_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.Logout,
-                        contentDescription = stringResource(R.string.auth_switch_google)
-                    )
-                }
-            }
-
-            Text(
-                text = stringResource(R.string.auth_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            // Primary QR Code Scanner Viewfinder
-            Surface(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(300.dp),
-                shape = MaterialTheme.shapes.large,
-                color = Color(0xFF0F172A),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    .widthIn(max = BotoDimens.MaxFormWidth),
+                verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
             ) {
-                if (hasCameraPermission) {
-                    QrScannerViewport(
-                        isBusy = state.isAuthenticating,
-                        authError = state.authError,
-                        onQrDetected = { qrValue ->
-                            onSubmitVoterKey(qrValue, "qr")
-                        }
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
+                // Minimalist Civic Header with Signed-In Account & Logout Option
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CameraAlt,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(40.dp)
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.auth_camera_permission_needed),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.9f),
-                            textAlign = TextAlign.Center
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        OutlinedButton(
-                            onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
-                            modifier = Modifier.testTag("grant_camera_button")
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.primaryContainer
                         ) {
+                            Icon(
+                                imageVector = Icons.Outlined.QrCodeScanner,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(BotoSpacing.Small)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = stringResource(R.string.auth_grant_camera),
-                                color = Color.White
+                                text = stringResource(R.string.auth_title),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = state.signedInEmail ?: stringResource(R.string.auth_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                }
-            }
-
-            // OR Divider
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                HorizontalDivider(
-                    modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.outline
-                )
-                Text(
-                    text = stringResource(R.string.auth_or_divider),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.SemiBold
-                )
-                HorizontalDivider(
-                    modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.outline
-                )
-            }
-
-            // Manual Voter Key Input Card
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedTextField(
-                        value = state.manualKeyInput,
-                        onValueChange = onManualKeyChanged,
-                        label = { Text(stringResource(R.string.auth_manual_key_label)) },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.auth_manual_key_placeholder),
-                                fontFamily = MonoFontFamily
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(imageVector = Icons.Outlined.Key, contentDescription = null)
-                        },
-                        singleLine = true,
-                        enabled = !state.isAuthenticating,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            fontFamily = MonoFontFamily,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        keyboardOptions = KeyboardOptions(
-                            capitalization = KeyboardCapitalization.Characters,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = { onSubmitVoterKey(state.manualKeyInput, "manual") }
-                        ),
+                    IconButton(
+                        onClick = onSignOutGoogle,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("manual_voter_key_input")
-                    )
+                            .minimumInteractiveComponentSize()
+                            .testTag("auth_sign_out_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.Logout,
+                            contentDescription = stringResource(R.string.auth_switch_google)
+                        )
+                    }
+                }
 
-                    AnimatedVisibility(visible = state.authError != null) {
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.errorContainer
+                Text(
+                    text = stringResource(R.string.auth_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // Primary QR Code Scanner Viewfinder (adaptive height, unconstrained fallback when permission missing)
+                Surface(
+                    modifier = if (hasCameraPermission) {
+                        Modifier
+                            .fillMaxWidth()
+                            .height(scannerHeight)
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = scannerHeight)
+                    },
+                    shape = MaterialTheme.shapes.large,
+                    color = ScannerBackdrop,
+                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
+                ) {
+                    if (hasCameraPermission) {
+                        QrScannerViewport(
+                            isBusy = state.isAuthenticating,
+                            authError = state.authError,
+                            onQrDetected = { qrValue ->
+                                onSubmitVoterKey(qrValue, "qr")
+                            }
+                        )
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(BotoSpacing.Large),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(
+                                BotoSpacing.Medium,
+                                Alignment.CenterVertically
+                            )
                         ) {
-                            Row(
+                            Icon(
+                                imageVector = Icons.Outlined.CameraAlt,
+                                contentDescription = null,
+                                tint = ScannerOverlayInk.copy(alpha = 0.85f),
+                                modifier = Modifier.size(BotoDimens.IconLarge)
+                            )
+                            Text(
+                                text = stringResource(R.string.auth_camera_permission_needed),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ScannerOverlayInk.copy(alpha = 0.9f),
+                                textAlign = TextAlign.Center
+                            )
+                            OutlinedButton(
+                                onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                                border = BorderStroke(
+                                    BotoDimens.BorderThin,
+                                    ScannerOverlayInk.copy(alpha = 0.6f)
+                                ),
+                                contentPadding = PaddingValues(
+                                    horizontal = BotoSpacing.Medium,
+                                    vertical = BotoDimens.ButtonVerticalPadding
+                                ),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                                    .defaultMinSize(minHeight = BotoDimens.ButtonMinHeight)
+                                    .testTag("grant_camera_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.ErrorOutline,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(18.dp)
-                                )
                                 Text(
-                                    text = state.authError.orEmpty(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                    text = stringResource(R.string.auth_grant_camera),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = ScannerOverlayInk,
+                                    textAlign = TextAlign.Center
                                 )
                             }
                         }
                     }
+                }
 
-                    Button(
-                        onClick = { onSubmitVoterKey(state.manualKeyInput, "manual") },
-                        enabled = !state.isAuthenticating && state.manualKeyInput.isNotBlank(),
-                        shape = MaterialTheme.shapes.medium,
+                // OR Divider
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+                ) {
+                    HorizontalDivider(
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                    Text(
+                        text = stringResource(R.string.auth_or_divider),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.weight(1f),
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+
+                // Manual Voter Key Input Card
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("verify_key_button")
+                            .padding(BotoSpacing.Medium),
+                        verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
                     ) {
-                        if (state.isAuthenticating) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                            Spacer(modifier = Modifier.size(10.dp))
-                            Text(stringResource(R.string.auth_verifying))
-                        } else {
-                            Text(stringResource(R.string.auth_verify_button))
+                        OutlinedTextField(
+                            value = state.manualKeyInput,
+                            onValueChange = onManualKeyChanged,
+                            label = { Text(stringResource(R.string.auth_manual_key_label)) },
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.auth_manual_key_placeholder),
+                                    fontFamily = MonoFontFamily
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(imageVector = Icons.Outlined.Key, contentDescription = null)
+                            },
+                            singleLine = true,
+                            enabled = !state.isAuthenticating,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                fontFamily = MonoFontFamily,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.Characters,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { onSubmitVoterKey(state.manualKeyInput, "manual") }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("manual_voter_key_input")
+                        )
+
+                        AnimatedVisibility(visible = state.authError != null) {
+                            BotoErrorBanner(message = state.authError.orEmpty())
                         }
+
+                        BotoPrimaryButton(
+                            text = stringResource(R.string.auth_verify_button),
+                            onClick = { onSubmitVoterKey(state.manualKeyInput, "manual") },
+                            enabled = !state.isAuthenticating && state.manualKeyInput.isNotBlank(),
+                            isLoading = state.isAuthenticating,
+                            loadingText = stringResource(R.string.auth_verifying),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("verify_key_button")
+                        )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(BotoSpacing.Small))
             }
         }
     }
@@ -428,9 +439,9 @@ private fun QrScannerViewport(
             val top = (size.height - frameSize) / 2f
             val right = left + frameSize
             val bottom = top + frameSize
-            val corner = 26.dp.toPx()
-            val stroke = 3.dp.toPx()
-            val reticleColor = Color.White.copy(alpha = 0.92f)
+            val corner = BotoDimens.ReticleCornerLength.toPx()
+            val stroke = BotoDimens.ReticleStrokeWidth.toPx()
+            val reticleColor = ScannerOverlayInk.copy(alpha = 0.92f)
 
             drawLine(reticleColor, Offset(left, top), Offset(left + corner, top), stroke, StrokeCap.Round)
             drawLine(reticleColor, Offset(left, top), Offset(left, top + corner), stroke, StrokeCap.Round)
@@ -445,15 +456,16 @@ private fun QrScannerViewport(
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp)
+                .padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.Medium)
                 .clip(RoundedCornerShape(50)),
-            color = Color.Black.copy(alpha = 0.58f)
+            color = ScannerBackdrop.copy(alpha = 0.72f)
         ) {
             Text(
                 text = if (isBusy) stringResource(R.string.auth_verifying) else stringResource(R.string.auth_scanner_hint),
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                color = ScannerOverlayInk,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.XSmall)
             )
         }
     }

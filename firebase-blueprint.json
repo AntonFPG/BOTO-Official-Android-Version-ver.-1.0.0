@@ -306,6 +306,10 @@
           "type": "string",
           "description": "Non-correlatable participation receipt code."
         },
+        "deviceHash": {
+          "type": "string",
+          "description": "SHA-256 hash of the bound device identifier recorded with the voter session."
+        },
         "revokedReason": {
           "type": "string",
           "description": "Optional admin revocation reason."
@@ -347,13 +351,46 @@
           "type": "string",
           "description": "SHA-256 hash of the redeemed voter pass."
         },
+        "deviceHash": {
+          "type": "string",
+          "description": "SHA-256 hash of the device identifier used to cast the ballot."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp when vote claim was created."
         }
       },
-      "required": ["electionId", "uid", "keyHash", "createdAt"]
+      "required": ["electionId", "uid", "keyHash", "deviceHash", "createdAt"]
+    },
+    "DeviceLock": {
+      "title": "DeviceLock",
+      "description": "Immutable per-device, per-election lock keyed by {electionId}_{deviceHash} preventing multiple voters from voting on the same device in an election.",
+      "type": "object",
+      "properties": {
+        "electionId": {
+          "type": "string",
+          "description": "Election ID."
+        },
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the voter bound to this device for the election."
+        },
+        "keyHash": {
+          "type": "string",
+          "description": "SHA-256 hash of the redeemed voter pass."
+        },
+        "deviceHash": {
+          "type": "string",
+          "description": "SHA-256 hash of the voter's device identifier."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when device lock was created."
+        }
+      },
+      "required": ["electionId", "uid", "keyHash", "deviceHash", "createdAt"]
     },
     "BallotSubmission": {
       "title": "BallotSubmission",
@@ -444,6 +481,10 @@
     "/vote_claims/{claimId}": {
       "schema": { "$ref": "#/entities/VoteClaim" },
       "description": "Per-user atomic vote participation claims."
+    },
+    "/device_locks/{lockId}": {
+      "schema": { "$ref": "#/entities/DeviceLock" },
+      "description": "Per-device per-election immutable locks created atomically upon ballot submission."
     },
     "/ballot_submissions/{ballotId}": {
       "schema": { "$ref": "#/entities/BallotSubmission" },

@@ -58,7 +58,7 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
                         val databaseId = app.getString(R.string.firestore_database_id)
                         val db = FirebaseFirestore.getInstance(databaseId)
                         VoterViewModel(
-                            repository = FirebaseVoterRepository(db = db),
+                            repository = FirebaseVoterRepository(context = app, db = db),
                             currentUserId = uid,
                             signedInEmail = user.email
                         )

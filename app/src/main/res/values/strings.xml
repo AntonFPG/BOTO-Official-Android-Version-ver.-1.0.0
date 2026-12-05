@@ -33,17 +33,23 @@
     <string name="ballot_review_title">Confirm Final Ballot</string>
     <string name="ballot_review_warning">Once cast, your ballot is locked and cannot be changed. Your choices remain strictly anonymous.</string>
     <string name="ballot_cast_button">Cast Final Ballot</string>
+    <string name="ballot_edit_button">Edit</string>
+    <string name="ballot_no_positions">No ballot positions configured yet.</string>
     <string name="ballot_casting">Recording ballot…</string>
     <string name="ballot_abstained_label">Abstained</string>
 
     <!-- Screen 3: Receipt & Time-Gated Results -->
     <string name="results_locked_title">Ballot Recorded</string>
+    <string name="results_window_closed_title">Voting Window Closed</string>
     <string name="results_locked_subtitle">Official BOTO rankings are sealed until the polls close.</string>
     <string name="results_receipt_label">Participation Receipt</string>
     <string name="results_cast_at_label">Recorded At</string>
     <string name="results_unlocks_in">Results unlock in</string>
     <string name="results_refresh">Refresh Status</string>
     <string name="results_sign_out">Switch Account</string>
+    <string name="results_logout">Log Out</string>
+    <string name="session_verifying">Verifying voter session…</string>
+    <string name="lock_retry_button">Retry Verification</string>
     <string name="results_unlocked_title">Official BOTO Results</string>
     <string name="results_overview_turnout">Turnout</string>
     <string name="results_overview_ballots">Ballots Cast</string>

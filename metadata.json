@@ -1,6 +1,6 @@
 {
   "name": "BOTO",
-  "description": "Decoupled BOTO Framework election platform with a minimalist 3-screen Android voter app, standalone Web Admin Portal, and zero-trust Supabase backend.",
+  "description": "Decoupled BOTO Framework election platform with a minimalist Android voter app, standalone Web Admin Portal, and zero-trust Firebase backend.",
   "requestFramePermissions": ["camera"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

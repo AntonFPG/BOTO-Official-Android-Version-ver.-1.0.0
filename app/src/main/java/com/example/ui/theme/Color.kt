@@ -39,3 +39,6 @@ val NightInkSecondary = Color(0xFF94A3B8)
 val NightOutline = Color(0xFF334155)
 val NightCivicBlue = Color(0xFF93C5FD)
 val NightCivicBlueContainer = Color(0xFF1E3A8A)
+val ScannerBackdrop = Color(0xFF0F172A)
+val ScannerOverlayInk = Color(0xFFF8FAFC)
+

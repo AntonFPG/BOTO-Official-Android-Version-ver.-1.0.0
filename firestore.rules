@@ -25,6 +25,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidCompositeId(id) {
+      return id is string && id.size() >= 3 && id.size() <= 200 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function isValidKeyHash(hash) {
       return hash is string && hash.size() == 64 && hash.matches('^[a-f0-9]+$');
     }
@@ -123,6 +127,7 @@ service cloud.firestore {
              (!('scannedAt' in data) || data.scannedAt == null || isRecentServerTimestamp(data.scannedAt)) &&
              (!('votedAt' in data) || data.votedAt == null || isRecentServerTimestamp(data.votedAt)) &&
              (!('receiptCode' in data) || data.receiptCode == null || (data.receiptCode is string && data.receiptCode.size() >= 6 && data.receiptCode.size() <= 32)) &&
+             (!('deviceHash' in data) || data.deviceHash == null || isValidKeyHash(data.deviceHash)) &&
              (!('revokedReason' in data) || data.revokedReason == null || (data.revokedReason is string && data.revokedReason.size() <= 200)) &&
              isRecentServerTimestamp(data.createdAt) &&
              isRecentServerTimestamp(data.updatedAt);
@@ -132,6 +137,15 @@ service cloud.firestore {
       return isValidId(data.electionId) &&
              data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
              isValidKeyHash(data.keyHash) &&
+             isValidKeyHash(data.deviceHash) &&
+             isRecentServerTimestamp(data.createdAt);
+    }
+
+    function isValidDeviceLock(data) {
+      return isValidId(data.electionId) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             isValidKeyHash(data.keyHash) &&
+             isValidKeyHash(data.deviceHash) &&
              isRecentServerTimestamp(data.createdAt);
     }
 
@@ -346,18 +360,25 @@ service cloud.firestore {
                          (existing().status == 'unused' &&
                           incoming().status == 'scanned' &&
                           incoming().scannedByUid == request.auth.uid &&
+                          isValidKeyHash(incoming().deviceHash) &&
                           isRecentServerTimestamp(incoming().scannedAt) &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'scannedAt', 'updatedAt']) &&
-                          get(/databases/$(database)/documents/elections/$(existing().electionId)).data.status == 'active') ||
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'scannedAt', 'deviceHash', 'updatedAt']) &&
+                          get(/databases/$(database)/documents/elections/$(existing().electionId)).data.status == 'active' &&
+                          !exists(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + request.auth.uid)) &&
+                          !exists(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash))) ||
                          // Tier 2B: Atomic vote casting batch transition -> 'voted'
                          (existing().status in ['unused', 'scanned'] &&
                           (!('scannedByUid' in existing()) || existing().scannedByUid == null || existing().scannedByUid == request.auth.uid) &&
                           incoming().status == 'voted' &&
                           incoming().scannedByUid == request.auth.uid &&
+                          isValidKeyHash(incoming().deviceHash) &&
                           isRecentServerTimestamp(incoming().votedAt) &&
                           incoming().receiptCode is string &&
-                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'votedAt', 'receiptCode', 'updatedAt']) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'scannedByUid', 'votedAt', 'receiptCode', 'deviceHash', 'updatedAt']) &&
+                          !exists(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash)) &&
                           getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + request.auth.uid)).data.keyHash == keyHash &&
+                          getAfter(/databases/$(database)/documents/vote_claims/$(existing().electionId + '_' + request.auth.uid)).data.deviceHash == incoming().deviceHash &&
+                          getAfter(/databases/$(database)/documents/device_locks/$(existing().electionId + '_' + incoming().deviceHash)).data.uid == request.auth.uid &&
                           existsAfter(/databases/$(database)/documents/ballot_submissions/$(existing().electionId + '_' + request.auth.uid)))
                        );
 
@@ -365,7 +386,7 @@ service cloud.firestore {
     }
 
     match /vote_claims/{claimId} {
-      allow get: if isValidId(claimId) && (
+      allow get: if isValidCompositeId(claimId) && (
                     isAdmin() ||
                     (isSignedIn() && (
                       (resource != null && existing().uid == request.auth.uid && claimId == existing().electionId + '_' + request.auth.uid) ||
@@ -375,31 +396,56 @@ service cloud.firestore {
       allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
 
       allow create: if isSignedIn() &&
-                       isValidId(claimId) &&
+                       isValidCompositeId(claimId) &&
                        isValidVoteClaim(incoming()) &&
                        claimId == incoming().electionId + '_' + request.auth.uid &&
                        incoming().uid == request.auth.uid &&
-                       incoming().keys().hasAll(['electionId', 'uid', 'keyHash', 'createdAt']) &&
-                       incoming().keys().hasOnly(['electionId', 'uid', 'keyHash', 'createdAt']) &&
+                       incoming().keys().hasAll(['electionId', 'uid', 'keyHash', 'deviceHash', 'createdAt']) &&
+                       incoming().keys().hasOnly(['electionId', 'uid', 'keyHash', 'deviceHash', 'createdAt']) &&
                        exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
                        get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status == 'active' &&
                        request.time >= get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.startsAt &&
                        request.time <= get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.endsAt &&
+                       !exists(/databases/$(database)/documents/device_locks/$(incoming().electionId + '_' + incoming().deviceHash)) &&
                        get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.electionId == incoming().electionId &&
                        get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status in ['unused', 'scanned'] &&
                        getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status == 'voted' &&
+                       getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.deviceHash == incoming().deviceHash &&
+                       existsAfter(/databases/$(database)/documents/device_locks/$(incoming().electionId + '_' + incoming().deviceHash)) &&
                        existsAfter(/databases/$(database)/documents/ballot_submissions/$(claimId));
 
       allow update, delete: if false;
     }
 
+    match /device_locks/{lockId} {
+      // Single-doc get requires knowing both electionId and the 256-bit SHA-256 deviceHash.
+      allow get: if isSignedIn() && isValidCompositeId(lockId);
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidCompositeId(lockId) &&
+                       isValidDeviceLock(incoming()) &&
+                       lockId == incoming().electionId + '_' + incoming().deviceHash &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().keys().hasAll(['electionId', 'uid', 'keyHash', 'deviceHash', 'createdAt']) &&
+                       incoming().keys().hasOnly(['electionId', 'uid', 'keyHash', 'deviceHash', 'createdAt']) &&
+                       exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
+                       get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status == 'active' &&
+                       existsAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)) &&
+                       getAfter(/databases/$(database)/documents/vote_claims/$(incoming().electionId + '_' + request.auth.uid)).data.deviceHash == incoming().deviceHash &&
+                       getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status == 'voted' &&
+                       existsAfter(/databases/$(database)/documents/ballot_submissions/$(incoming().electionId + '_' + request.auth.uid));
+
+      allow update, delete: if false;
+    }
+
     match /ballot_submissions/{ballotId} {
-      allow get: if isValidId(ballotId) &&
+      allow get: if isValidCompositeId(ballotId) &&
                     (isAdmin() || (isSignedIn() && resource != null && request.time >= existing().unlocksAt));
       allow list: if (isSignedIn() && resource.data.unlocksAt <= request.time) || isAdmin();
 
       allow create: if isSignedIn() &&
-                       isValidId(ballotId) &&
+                       isValidCompositeId(ballotId) &&
                        isValidBallotSubmission(incoming()) &&
                        ballotId == incoming().electionId + '_' + request.auth.uid &&
                        incoming().keys().hasAll(['electionId', 'unlocksAt', 'entries', 'submittedAt']) &&
@@ -409,7 +455,7 @@ service cloud.firestore {
 
       // Admin may only advance unlocksAt when manually closing polls early. Ballot choices are strictly immutable.
       allow update: if isAdmin() &&
-                       isValidId(ballotId) &&
+                       isValidCompositeId(ballotId) &&
                        isValidBallotSubmission(incoming()) &&
                        incoming().electionId == existing().electionId &&
                        incoming().entries == existing().entries &&

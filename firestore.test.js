@@ -273,61 +273,88 @@ test("Voter can read active ballot subcollections with Kotlin filters, but draft
   );
 });
 
-test("Voter completes atomic 4-write castRankedBallot batch and duplicate vote is blocked", async () => {
+test("Voter completes atomic 5-write castRankedBallot batch and server blocks duplicate votes, same-device account switch, and cross-device reuse", async () => {
   const { keyHash, endsAt } = await seedElectionFixture();
-  const voterDb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+  const keyHash2 = sha256("BOTO-TEST-3333-4444");
+  const past = new Date(Date.now() - 120_000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("voter_keys").doc(keyHash2).set({
+      electionId: "elec_1",
+      keyPrefix: "BOTO-TEST",
+      labelOrGroup: "STEM",
+      status: "unused",
+      createdAt: past,
+      updatedAt: past,
+    });
+  });
+
+  const voterADb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+  const voterBDb = testEnv.authenticatedContext(VOTER_B_UID).firestore();
   const now = new Date(Date.now() - 1000);
+  const deviceAHash = sha256("boto-device-v1:device_a_android_id");
+  const deviceBHash = sha256("boto-device-v1:device_b_android_id");
 
   // Step 0: checking own non-existent vote_claim before voting must succeed cleanly (exists == false)
   // while checking another user's vote_claim doc must fail
-  await assertSucceeds(voterDb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`).get());
-  await assertFails(voterDb.collection("vote_claims").doc(`elec_1_${VOTER_B_UID}`).get());
+  await assertSucceeds(voterADb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`).get());
+  await assertFails(voterADb.collection("vote_claims").doc(`elec_1_${VOTER_B_UID}`).get());
 
-  // Step 1: scan claim (unused -> scanned)
+  // Step 1: scan claim (unused -> scanned) on Device A
   await assertSucceeds(
-    voterDb.collection("voter_keys").doc(keyHash).update({
+    voterADb.collection("voter_keys").doc(keyHash).update({
       status: "scanned",
       scannedByUid: VOTER_A_UID,
       scannedAt: now,
+      deviceHash: deviceAHash,
       updatedAt: now,
     })
   );
 
-  // Step 2: Atomic 4-write vote batch mirroring FirebaseVoterRepository.castRankedBallot
-  const batch = voterDb.batch();
+  // Step 2: Atomic 5-write vote batch mirroring FirebaseVoterRepository.castRankedBallot
+  const batch = voterADb.batch();
   const docId = `elec_1_${VOTER_A_UID}`;
-  batch.set(voterDb.collection("vote_claims").doc(docId), {
+  const lockId = `elec_1_${deviceAHash}`;
+  batch.set(voterADb.collection("vote_claims").doc(docId), {
     electionId: "elec_1",
     uid: VOTER_A_UID,
     keyHash,
+    deviceHash: deviceAHash,
     createdAt: now,
   });
-  batch.set(voterDb.collection("ballot_submissions").doc(docId), {
+  batch.set(voterADb.collection("device_locks").doc(lockId), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  batch.set(voterADb.collection("ballot_submissions").doc(docId), {
     electionId: "elec_1",
     unlocksAt: endsAt,
     entries: [{ positionId: "pos_1", abstain: false, rankedCandidateIds: ["cand_1"] }],
     submittedAt: now,
   });
-  batch.update(voterDb.collection("voter_keys").doc(keyHash), {
+  batch.update(voterADb.collection("voter_keys").doc(keyHash), {
     status: "voted",
     scannedByUid: VOTER_A_UID,
     votedAt: now,
     receiptCode: "RCPT-TEST1234",
+    deviceHash: deviceAHash,
     updatedAt: now,
   });
-  batch.set(voterDb.collection("audit_logs").doc("log_test_1"), {
+  batch.set(voterADb.collection("audit_logs").doc("log_test_1"), {
     electionId: "elec_1",
     actorType: "voter",
     actorUid: VOTER_A_UID,
     eventType: "BALLOT_CAST",
-    details: { receiptCode: "RCPT-TEST1234" },
+    details: { receiptCode: "RCPT-TEST1234", deviceHashPrefix: deviceAHash.slice(0, 12) },
     createdAt: now,
   });
   await assertSucceeds(batch.commit());
 
-  // Standalone ballot creation without vote_claim must fail
+  // Standalone ballot creation without vote_claim + device_lock must fail
   await assertFails(
-    voterDb.collection("ballot_submissions").doc(`elec_1_${VOTER_B_UID}`).set({
+    voterBDb.collection("ballot_submissions").doc(`elec_1_${VOTER_B_UID}`).set({
       electionId: "elec_1",
       unlocksAt: endsAt,
       entries: [{ positionId: "pos_1", abstain: true, rankedCandidateIds: [] }],
@@ -335,21 +362,98 @@ test("Voter completes atomic 4-write castRankedBallot batch and duplicate vote i
     })
   );
 
-  // Second vote by same UID or same key must fail
-  const dupBatch = voterDb.batch();
-  dupBatch.set(voterDb.collection("vote_claims").doc(docId), {
+  // Voter B on the SAME device (Device A) must be blocked from even scanning a fresh unused key
+  await assertFails(
+    voterBDb.collection("voter_keys").doc(keyHash2).update({
+      status: "scanned",
+      scannedByUid: VOTER_B_UID,
+      scannedAt: now,
+      deviceHash: deviceAHash,
+      updatedAt: now,
+    })
+  );
+
+  // Voter B on the SAME device (Device A) must be blocked from casting a ballot in an atomic batch
+  const sameDeviceBatch = voterBDb.batch();
+  const docIdB = `elec_1_${VOTER_B_UID}`;
+  sameDeviceBatch.set(voterBDb.collection("vote_claims").doc(docIdB), {
     electionId: "elec_1",
-    uid: VOTER_A_UID,
-    keyHash,
+    uid: VOTER_B_UID,
+    keyHash: keyHash2,
+    deviceHash: deviceAHash,
     createdAt: now,
   });
-  dupBatch.set(voterDb.collection("ballot_submissions").doc(docId), {
+  sameDeviceBatch.set(voterBDb.collection("device_locks").doc(lockId), {
+    electionId: "elec_1",
+    uid: VOTER_B_UID,
+    keyHash: keyHash2,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  sameDeviceBatch.set(voterBDb.collection("ballot_submissions").doc(docIdB), {
     electionId: "elec_1",
     unlocksAt: endsAt,
     entries: [{ positionId: "pos_1", abstain: true, rankedCandidateIds: [] }],
     submittedAt: now,
   });
+  sameDeviceBatch.update(voterBDb.collection("voter_keys").doc(keyHash2), {
+    status: "voted",
+    scannedByUid: VOTER_B_UID,
+    votedAt: now,
+    receiptCode: "RCPT-FAIL0001",
+    deviceHash: deviceAHash,
+    updatedAt: now,
+  });
+  await assertFails(sameDeviceBatch.commit());
+
+  // Voter A on a DIFFERENT device (Device B) must be blocked from scanning another key or voting again
+  await assertFails(
+    voterADb.collection("voter_keys").doc(keyHash2).update({
+      status: "scanned",
+      scannedByUid: VOTER_A_UID,
+      scannedAt: now,
+      deviceHash: deviceBHash,
+      updatedAt: now,
+    })
+  );
+  const dupBatch = voterADb.batch();
+  dupBatch.set(voterADb.collection("vote_claims").doc(docId), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash: keyHash2,
+    deviceHash: deviceBHash,
+    createdAt: now,
+  });
+  dupBatch.set(voterADb.collection("device_locks").doc(`elec_1_${deviceBHash}`), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash: keyHash2,
+    deviceHash: deviceBHash,
+    createdAt: now,
+  });
+  dupBatch.set(voterADb.collection("ballot_submissions").doc(docId), {
+    electionId: "elec_1",
+    unlocksAt: endsAt,
+    entries: [{ positionId: "pos_1", abstain: true, rankedCandidateIds: [] }],
+    submittedAt: now,
+  });
+  dupBatch.update(voterADb.collection("voter_keys").doc(keyHash2), {
+    status: "voted",
+    scannedByUid: VOTER_A_UID,
+    votedAt: now,
+    receiptCode: "RCPT-FAIL0002",
+    deviceHash: deviceBHash,
+    updatedAt: now,
+  });
   await assertFails(dupBatch.commit());
+
+  // Device lock doc cannot be modified or deleted by voter or admin
+  await assertFails(voterADb.collection("device_locks").doc(lockId).delete());
+  await assertFails(voterBDb.collection("device_locks").doc(lockId).update({ uid: VOTER_B_UID }));
+  // Unfiltered device_locks list must fail for non-admin
+  await assertFails(voterBDb.collection("device_locks").get());
+  // Scoped device_locks get by exact lockId succeeds
+  await assertSucceeds(voterBDb.collection("device_locks").doc(lockId).get());
 });
 
 test("Ballot submissions are strictly unreadable before unlocksAt and readable via filtered query after unlocksAt", async () => {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -31,22 +32,22 @@ import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.LockClock
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,7 +60,12 @@ import com.example.model.OfficialResultsResponse
 import com.example.model.PositionResults
 import com.example.model.TeamStanding
 import com.example.ui.VoterUiState
+import com.example.ui.components.BotoErrorBanner
+import com.example.ui.components.BotoPrimaryButton
+import com.example.ui.components.BotoScrollableCenteredStage
 import com.example.ui.components.TeamBadge
+import com.example.ui.theme.BotoDimens
+import com.example.ui.theme.BotoSpacing
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.util.TimeUtils
 import com.example.ui.util.parseSafeTeamColor
@@ -81,21 +87,21 @@ fun ResultsScreen(
         topBar = {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        .padding(horizontal = BotoSpacing.Medium, vertical = BotoSpacing.Small),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = results?.election?.title ?: results?.electionTitle ?: state.election?.title.orEmpty(),
                             style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
@@ -112,7 +118,9 @@ fun ResultsScreen(
                         IconButton(
                             onClick = onRefreshResults,
                             enabled = !state.isLoadingResults,
-                            modifier = Modifier.testTag("refresh_results_icon_button")
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("refresh_results_icon_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Refresh,
@@ -121,11 +129,13 @@ fun ResultsScreen(
                         }
                         IconButton(
                             onClick = onSignOut,
-                            modifier = Modifier.testTag("switch_voter_button")
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("switch_voter_button")
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Outlined.Logout,
-                                contentDescription = stringResource(R.string.results_sign_out)
+                                contentDescription = stringResource(R.string.results_logout)
                             )
                         }
                     }
@@ -148,11 +158,7 @@ fun ResultsScreen(
                     LockedReceiptView(
                         state = state,
                         onRefreshResults = onRefreshResults,
-                        onSignOut = onSignOut,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .widthIn(max = 560.dp)
-                            .align(Alignment.TopCenter)
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
 
@@ -163,7 +169,7 @@ fun ResultsScreen(
                         onToggleBreakdown = onTogglePositionBreakdown,
                         modifier = Modifier
                             .fillMaxSize()
-                            .widthIn(max = 640.dp)
+                            .widthIn(max = BotoDimens.MaxContentWidth)
                             .align(Alignment.TopCenter)
                     )
                 }
@@ -176,29 +182,30 @@ fun ResultsScreen(
 private fun LockedReceiptView(
     state: VoterUiState,
     onRefreshResults: () -> Unit,
-    onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val voter = state.voterStatus
     val hasVoted = voter?.status == "voted"
 
-    Column(
-        modifier = modifier.padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    BotoScrollableCenteredStage(
+        modifier = modifier,
+        maxCardWidth = BotoDimens.MaxFormWidth,
+        horizontalPadding = BotoSpacing.Medium,
+        verticalPadding = BotoSpacing.Large,
+        applySystemInsets = false
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(BotoSpacing.Large),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
             ) {
                 Surface(
                     shape = CircleShape,
@@ -207,7 +214,7 @@ private fun LockedReceiptView(
                     } else {
                         MaterialTheme.colorScheme.primaryContainer
                     },
-                    modifier = Modifier.size(64.dp)
+                    modifier = Modifier.size(BotoDimens.AvatarBadgeSize)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -218,22 +225,23 @@ private fun LockedReceiptView(
                             } else {
                                 MaterialTheme.colorScheme.primary
                             },
-                            modifier = Modifier.size(34.dp)
+                            modifier = Modifier.size(BotoDimens.IconLarge)
                         )
                     }
                 }
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
                 ) {
                     Text(
                         text = if (hasVoted) {
                             stringResource(R.string.results_locked_title)
                         } else {
-                            "Voting Window Closed"
+                            stringResource(R.string.results_window_closed_title)
                         },
                         style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
                         textAlign = TextAlign.Center
                     )
                     Text(
@@ -244,46 +252,52 @@ private fun LockedReceiptView(
                     )
                 }
 
-                if (hasVoted && !voter?.receiptCode.isNullOrBlank()) {
+                if (hasVoted && voter != null && !voter.receiptCode.isNullOrBlank()) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.padding(BotoSpacing.Medium),
+                            verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
+                                verticalAlignment = Alignment.Top
                             ) {
                                 Text(
                                     text = stringResource(R.string.results_receipt_label),
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    text = voter?.receiptCode.orEmpty(),
+                                    text = voter.receiptCode.orEmpty(),
                                     style = MaterialTheme.typography.labelLarge.copy(fontFamily = MonoFontFamily),
                                     color = MaterialTheme.colorScheme.secondary,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.End
                                 )
                             }
-                            if (!voter?.votedAt.isNullOrBlank()) {
+                            if (!voter.votedAt.isNullOrBlank()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
+                                    verticalAlignment = Alignment.Top
                                 ) {
                                     Text(
                                         text = stringResource(R.string.results_cast_at_label),
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Text(
-                                        text = TimeUtils.formatFriendlyTimestamp(voter?.votedAt),
-                                        style = MaterialTheme.typography.bodySmall
+                                        text = TimeUtils.formatFriendlyTimestamp(voter.votedAt),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        textAlign = TextAlign.End
                                     )
                                 }
                             }
@@ -298,58 +312,41 @@ private fun LockedReceiptView(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier.padding(BotoSpacing.Medium),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
                         ) {
                             Text(
                                 text = stringResource(R.string.results_unlocks_in),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                textAlign = TextAlign.Center
                             )
                             Text(
                                 text = state.countdownText,
                                 style = MaterialTheme.typography.headlineMedium.copy(fontFamily = MonoFontFamily),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
                 }
 
                 if (!state.resultsError.isNullOrBlank()) {
-                    Text(
-                        text = state.resultsError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center
-                    )
+                    BotoErrorBanner(message = state.resultsError)
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text(stringResource(R.string.results_sign_out))
-                    }
-                    Button(
-                        onClick = onRefreshResults,
-                        enabled = !state.isLoadingResults,
-                        shape = MaterialTheme.shapes.medium,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .testTag("refresh_results_button")
-                    ) {
-                        Text(stringResource(R.string.results_refresh))
-                    }
-                }
+                BotoPrimaryButton(
+                    text = stringResource(R.string.results_refresh),
+                    onClick = onRefreshResults,
+                    enabled = !state.isLoadingResults,
+                    isLoading = state.isLoadingResults,
+                    loadingText = stringResource(R.string.results_refresh),
+                    trailingIcon = Icons.Outlined.Refresh,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("refresh_results_button")
+                )
             }
         }
     }
@@ -364,11 +361,12 @@ private fun UnlockedResultsView(
     modifier: Modifier = Modifier
 ) {
     val overview = results.overview
+    val fontScale = LocalDensity.current.fontScale
 
     LazyColumn(
         modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(BotoSpacing.Medium),
+        verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
     ) {
         // Overview Summary Strip
         if (overview != null) {
@@ -376,30 +374,61 @@ private fun UnlockedResultsView(
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
                 ) {
-                    Row(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(BotoSpacing.Medium)
                     ) {
-                        OverviewMetric(
-                            label = stringResource(R.string.results_overview_turnout),
-                            value = "${overview.turnoutPercent}%",
-                            modifier = Modifier.weight(1f)
-                        )
-                        OverviewMetric(
-                            label = stringResource(R.string.results_overview_ballots),
-                            value = "${overview.ballotsCast}/${overview.totalEligibleKeys}",
-                            modifier = Modifier.weight(1f)
-                        )
                         val totalAbstentions = results.positions.sumOf { it.abstentions }
-                        OverviewMetric(
-                            label = stringResource(R.string.results_overview_abstentions),
-                            value = totalAbstentions.toString(),
-                            modifier = Modifier.weight(1f)
-                        )
+                        val stackOverview = maxWidth < 340.dp || fontScale >= 1.35f
+
+                        if (stackOverview) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                maxItemsInEachRow = 2,
+                                horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Medium),
+                                verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
+                            ) {
+                                OverviewMetric(
+                                    label = stringResource(R.string.results_overview_turnout),
+                                    value = "${overview.turnoutPercent}%",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OverviewMetric(
+                                    label = stringResource(R.string.results_overview_ballots),
+                                    value = "${overview.ballotsCast}/${overview.totalEligibleKeys}",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OverviewMetric(
+                                    label = stringResource(R.string.results_overview_abstentions),
+                                    value = totalAbstentions.toString(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
+                            ) {
+                                OverviewMetric(
+                                    label = stringResource(R.string.results_overview_turnout),
+                                    value = "${overview.turnoutPercent}%",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OverviewMetric(
+                                    label = stringResource(R.string.results_overview_ballots),
+                                    value = "${overview.ballotsCast}/${overview.totalEligibleKeys}",
+                                    modifier = Modifier.weight(1f)
+                                )
+                                OverviewMetric(
+                                    label = stringResource(R.string.results_overview_abstentions),
+                                    value = totalAbstentions.toString(),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -411,21 +440,21 @@ private fun UnlockedResultsView(
                 Surface(
                     shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(BotoSpacing.Medium),
+                        verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
                     ) {
                         Text(
                             text = stringResource(R.string.results_team_standings),
                             style = MaterialTheme.typography.titleMedium
                         )
                         FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
+                            verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
                         ) {
                             results.teamStandings.forEach { team ->
                                 TeamStandingChip(team = team)
@@ -456,17 +485,19 @@ private fun OverviewMetric(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
     ) {
         Text(
             text = value,
             style = MaterialTheme.typography.titleLarge.copy(fontFamily = MonoFontFamily),
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -477,16 +508,16 @@ private fun TeamStandingChip(team: TeamStanding) {
     Surface(
         shape = MaterialTheme.shapes.small,
         color = accent.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
+        border = BorderStroke(BotoDimens.BorderThin, accent.copy(alpha = 0.35f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = BotoSpacing.Small, vertical = BotoSpacing.XSmall),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
         ) {
             Box(
                 modifier = Modifier
-                    .size(8.dp)
+                    .size(BotoSpacing.Small)
                     .clip(CircleShape)
                     .background(accent)
             )
@@ -513,30 +544,24 @@ private fun PositionResultsCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = BorderStroke(BotoDimens.BorderThin, MaterialTheme.colorScheme.outline)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(BotoSpacing.Medium),
+            verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = position.title,
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                    Text(
-                        text = "${position.validBallots} valid ballots • ${position.abstentions} abstentions",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)) {
+                Text(
+                    text = position.title,
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Text(
+                    text = "${position.validBallots} valid ballots • ${position.abstentions} abstentions",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             position.candidates.forEach { candidate ->
@@ -559,7 +584,7 @@ private fun PositionResultsCard(
                         stringResource(R.string.results_show_breakdown)
                     }
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(BotoSpacing.XSmall))
                 Icon(
                     imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                     contentDescription = null
@@ -567,7 +592,7 @@ private fun PositionResultsCard(
             }
 
             AnimatedVisibility(visible = isExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)) {
                     position.candidates.forEach { cand ->
                         CandidateBreakdownCard(candidate = cand)
                     }
@@ -591,19 +616,19 @@ private fun CandidateResultRow(
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
         },
         border = BorderStroke(
-            width = if (isWinner) 1.5.dp else 1.dp,
+            width = if (isWinner) BotoDimens.BorderSelected else BotoDimens.BorderThin,
             color = if (isWinner) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(BotoSpacing.Medium),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
         ) {
             Surface(
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(BotoDimens.ResultRankPillSize),
                 shape = CircleShape,
                 color = if (isWinner) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant
             ) {
@@ -613,7 +638,7 @@ private fun CandidateResultRow(
                             imageVector = Icons.Outlined.EmojiEvents,
                             contentDescription = stringResource(R.string.results_winner_badge),
                             tint = MaterialTheme.colorScheme.onSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(BotoDimens.IconMedium)
                         )
                     } else {
                         Text(
@@ -627,16 +652,17 @@ private fun CandidateResultRow(
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
                 ) {
                     Text(
                         text = candidate.fullName,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isWinner) {
                         Text(
@@ -674,8 +700,8 @@ private fun CandidateBreakdownCard(candidate: CandidateResult) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(BotoSpacing.Medium),
+            verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)
         ) {
             Text(
                 text = "${candidate.fullName} — Indicator Breakdown",
@@ -692,15 +718,17 @@ private fun CandidateBreakdownCard(candidate: CandidateResult) {
 
 @Composable
 private fun IndicatorBar(label: String, value: Double) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
             )
             Text(
                 text = String.format(Locale.US, "%.4f", value),
@@ -711,7 +739,7 @@ private fun IndicatorBar(label: String, value: Double) {
             progress = { value.toFloat().coerceIn(0f, 1f) },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(5.dp)
+                .height(BotoDimens.IndicatorBarHeight)
                 .clip(CircleShape)
         )
     }
@@ -727,14 +755,14 @@ private fun ComparativeSummaryStrip(candidates: List<CandidateResult>) {
     val copelandWinner = candidates.maxByOrNull { it.comparative.copelandScore }?.fullName ?: "—"
     val irvWinner = candidates.firstOrNull { it.comparative.isIrvWinner }?.fullName ?: "—"
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(BotoSpacing.XSmall)) {
         Text(
             text = stringResource(R.string.results_comparative_methods),
             style = MaterialTheme.typography.labelLarge
         )
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(BotoSpacing.Small),
+            verticalArrangement = Arrangement.spacedBy(BotoSpacing.Small)
         ) {
             MethodPill("Plurality", pluralityWinner)
             MethodPill("Borda", bordaWinner)
@@ -755,7 +783,7 @@ private fun MethodPill(method: String, winner: String) {
             text = "$method: $winner",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = BotoSpacing.Small, vertical = BotoSpacing.XSmall)
         )
     }
 }

@@ -23,13 +23,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 enum class VoterDestination {
     AUTH,
     BALLOT,
-    RESULTS
+    RESULTS,
+    LOCKED
 }
 
 data class VoterUiState(
     val isCheckingSession: Boolean = true,
     val destination: VoterDestination = VoterDestination.AUTH,
     val signedInEmail: String? = null,
+    val lockTitle: String = "",
+    val lockMessage: String = "",
+    val canRetrySessionCheck: Boolean = false,
 
     // Screen 1: QR Pass & Key Entry
     val manualKeyInput: String = "",
@@ -102,27 +106,95 @@ class VoterViewModel(
         }
     }
 
+    fun retrySessionVerification() {
+        _uiState.update {
+            it.copy(
+                isCheckingSession = true,
+                lockTitle = "",
+                lockMessage = "",
+                canRetrySessionCheck = false
+            )
+        }
+        restoreClaimedSession()
+    }
+
     private fun restoreClaimedSession() {
         viewModelScope.launch {
-            val result = withTimeoutOrNull(8000L) {
+            val result = withTimeoutOrNull(10000L) {
                 repository.findClaimedSession(currentUserId)
             }
             if (result == null) {
                 Log.w("VoterViewModel", "Timed out checking existing voter session for uid=$currentUserId")
-                _uiState.update { it.copy(isCheckingSession = false) }
+                // Fail closed when verification times out so voted/locked devices cannot bypass server checks.
+                _uiState.update {
+                    it.copy(
+                        isCheckingSession = false,
+                        destination = VoterDestination.LOCKED,
+                        lockTitle = "Connection Required",
+                        lockMessage = "Timed out verifying voter and device status. Connect to the internet and retry.",
+                        canRetrySessionCheck = true
+                    )
+                }
                 return@launch
             }
             result.fold(
                 onSuccess = { ctx ->
-                    if (ctx == null || !ctx.ok || ctx.election == null || ctx.voter == null) {
-                        _uiState.update { it.copy(isCheckingSession = false) }
-                    } else {
-                        applyBoothContext(ctx)
+                    when {
+                        ctx == null -> {
+                            _uiState.update {
+                                it.copy(
+                                    isCheckingSession = false,
+                                    destination = VoterDestination.AUTH
+                                )
+                            }
+                        }
+                        ctx.code == FirebaseVoterRepository.CODE_VOTED_OTHER_DEVICE -> {
+                            _uiState.update {
+                                it.copy(
+                                    isCheckingSession = false,
+                                    destination = VoterDestination.LOCKED,
+                                    lockTitle = "Voter Already Voted",
+                                    lockMessage = ctx.message ?: FirebaseVoterRepository.MSG_VOTED_OTHER_DEVICE,
+                                    canRetrySessionCheck = false
+                                )
+                            }
+                        }
+                        ctx.code == FirebaseVoterRepository.CODE_DEVICE_LOCKED_OTHER_VOTER -> {
+                            _uiState.update {
+                                it.copy(
+                                    isCheckingSession = false,
+                                    destination = VoterDestination.LOCKED,
+                                    lockTitle = "Device Already Used",
+                                    lockMessage = ctx.message ?: FirebaseVoterRepository.MSG_DEVICE_LOCKED_OTHER_VOTER,
+                                    canRetrySessionCheck = false
+                                )
+                            }
+                        }
+                        !ctx.ok || ctx.election == null || ctx.voter == null -> {
+                            _uiState.update {
+                                it.copy(
+                                    isCheckingSession = false,
+                                    destination = VoterDestination.AUTH,
+                                    authError = ctx.message
+                                )
+                            }
+                        }
+                        else -> applyBoothContext(ctx)
                     }
                 },
                 onFailure = { error ->
                     Log.w("VoterViewModel", "Failed restoring voter session: ${error.message}", error)
-                    _uiState.update { it.copy(isCheckingSession = false) }
+                    // Fail closed so offline/network errors never expose ballot entry to locked/voted users.
+                    _uiState.update {
+                        it.copy(
+                            isCheckingSession = false,
+                            destination = VoterDestination.LOCKED,
+                            lockTitle = "Verification Required",
+                            lockMessage = error.localizedMessage
+                                ?: "Unable to verify voter and device status. Connect to the internet and retry.",
+                            canRetrySessionCheck = true
+                        )
+                    }
                 }
             )
         }
@@ -145,17 +217,40 @@ class VoterViewModel(
             val result = repository.verifyAndClaimVoterKey(trimmed, source)
             result.fold(
                 onSuccess = { ctx ->
-                    if (!ctx.ok || ctx.election == null || ctx.voter == null) {
-                        Log.w("VoterViewModel", "Key verification rejected (${ctx.code}): ${ctx.message}")
-                        _uiState.update {
-                            it.copy(
-                                isAuthenticating = false,
-                                authError = ctx.message ?: "Unable to verify voter key."
-                            )
+                    when {
+                        ctx.code == FirebaseVoterRepository.CODE_VOTED_OTHER_DEVICE -> {
+                            _uiState.update {
+                                it.copy(
+                                    isAuthenticating = false,
+                                    destination = VoterDestination.LOCKED,
+                                    lockTitle = "Voter Already Voted",
+                                    lockMessage = ctx.message ?: FirebaseVoterRepository.MSG_VOTED_OTHER_DEVICE,
+                                    canRetrySessionCheck = false
+                                )
+                            }
                         }
-                        return@fold
+                        ctx.code == FirebaseVoterRepository.CODE_DEVICE_LOCKED_OTHER_VOTER -> {
+                            _uiState.update {
+                                it.copy(
+                                    isAuthenticating = false,
+                                    destination = VoterDestination.LOCKED,
+                                    lockTitle = "Device Already Used",
+                                    lockMessage = ctx.message ?: FirebaseVoterRepository.MSG_DEVICE_LOCKED_OTHER_VOTER,
+                                    canRetrySessionCheck = false
+                                )
+                            }
+                        }
+                        !ctx.ok || ctx.election == null || ctx.voter == null -> {
+                            Log.w("VoterViewModel", "Key verification rejected (${ctx.code}): ${ctx.message}")
+                            _uiState.update {
+                                it.copy(
+                                    isAuthenticating = false,
+                                    authError = ctx.message ?: "Unable to verify voter key."
+                                )
+                            }
+                        }
+                        else -> applyBoothContext(ctx)
                     }
-                    applyBoothContext(ctx)
                 },
                 onFailure = { error ->
                     Log.e("VoterViewModel", "Key verification error: ${error.message}", error)
@@ -329,27 +424,56 @@ class VoterViewModel(
             res.fold(
                 onSuccess = { cast ->
                     if (!cast.ok) {
-                        if (cast.code == "ALREADY_VOTED") {
-                            _uiState.update {
-                                it.copy(
-                                    isSubmittingBallot = false,
-                                    showReviewSheet = false,
-                                    destination = VoterDestination.RESULTS,
-                                    voterStatus = it.voterStatus?.copy(
-                                        status = "voted",
-                                        receiptCode = cast.receiptCode,
-                                        votedAt = cast.votedAt
+                        when (cast.code) {
+                            FirebaseVoterRepository.CODE_VOTED_OTHER_DEVICE -> {
+                                _uiState.update {
+                                    it.copy(
+                                        isSubmittingBallot = false,
+                                        showReviewSheet = false,
+                                        draftsByPosition = emptyMap(),
+                                        destination = VoterDestination.LOCKED,
+                                        lockTitle = "Voter Already Voted",
+                                        lockMessage = cast.message ?: FirebaseVoterRepository.MSG_VOTED_OTHER_DEVICE,
+                                        canRetrySessionCheck = false
                                     )
-                                )
+                                }
                             }
-                            refreshResults()
-                        } else {
-                            _uiState.update {
-                                it.copy(
-                                    isSubmittingBallot = false,
-                                    showReviewSheet = false,
-                                    ballotError = cast.message ?: "Unable to cast ballot."
-                                )
+                            FirebaseVoterRepository.CODE_DEVICE_LOCKED_OTHER_VOTER -> {
+                                _uiState.update {
+                                    it.copy(
+                                        isSubmittingBallot = false,
+                                        showReviewSheet = false,
+                                        draftsByPosition = emptyMap(),
+                                        destination = VoterDestination.LOCKED,
+                                        lockTitle = "Device Already Used",
+                                        lockMessage = cast.message ?: FirebaseVoterRepository.MSG_DEVICE_LOCKED_OTHER_VOTER,
+                                        canRetrySessionCheck = false
+                                    )
+                                }
+                            }
+                            "ALREADY_VOTED" -> {
+                                _uiState.update {
+                                    it.copy(
+                                        isSubmittingBallot = false,
+                                        showReviewSheet = false,
+                                        destination = VoterDestination.RESULTS,
+                                        voterStatus = it.voterStatus?.copy(
+                                            status = "voted",
+                                            receiptCode = cast.receiptCode,
+                                            votedAt = cast.votedAt
+                                        )
+                                    )
+                                }
+                                refreshResults()
+                            }
+                            else -> {
+                                _uiState.update {
+                                    it.copy(
+                                        isSubmittingBallot = false,
+                                        showReviewSheet = false,
+                                        ballotError = cast.message ?: "Unable to cast ballot."
+                                    )
+                                }
                             }
                         }
                         return@fold

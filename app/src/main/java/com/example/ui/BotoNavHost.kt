@@ -1,26 +1,40 @@
 package com.example.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.credentials.CredentialManager
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.R
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BallotScreen
+import com.example.ui.screens.DeviceLockedScreen
 import com.example.ui.screens.ResultsScreen
+import com.example.ui.theme.BotoSpacing
 
 const val ROUTE_AUTH = "auth"
 const val ROUTE_BALLOT = "ballot"
 const val ROUTE_RESULTS = "results"
+const val ROUTE_LOCKED = "locked"
 
 @Composable
 fun BotoNavHost(
@@ -36,8 +50,26 @@ fun BotoNavHost(
     }
 
     if (state.isCheckingSession) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator()
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(BotoSpacing.Large),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
+            ) {
+                CircularProgressIndicator()
+                Text(
+                    text = stringResource(R.string.session_verifying),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         return
     }
@@ -48,6 +80,7 @@ fun BotoNavHost(
         VoterDestination.AUTH -> ROUTE_AUTH
         VoterDestination.BALLOT -> ROUTE_BALLOT
         VoterDestination.RESULTS -> ROUTE_RESULTS
+        VoterDestination.LOCKED -> ROUTE_LOCKED
     }
     val initialRoute = remember { targetRoute }
 
@@ -90,6 +123,16 @@ fun BotoNavHost(
                 state = state,
                 onRefreshResults = viewModel::refreshResults,
                 onTogglePositionBreakdown = viewModel::togglePositionBreakdown,
+                onSignOut = handleSignOut
+            )
+        }
+        composable(ROUTE_LOCKED) {
+            DeviceLockedScreen(
+                title = state.lockTitle,
+                message = state.lockMessage,
+                signedInEmail = state.signedInEmail,
+                canRetry = state.canRetrySessionCheck,
+                onRetry = viewModel::retrySessionVerification,
                 onSignOut = handleSignOut
             )
         }
