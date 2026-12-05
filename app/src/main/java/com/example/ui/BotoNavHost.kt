@@ -49,11 +49,12 @@ fun BotoNavHost(
         VoterDestination.BALLOT -> ROUTE_BALLOT
         VoterDestination.RESULTS -> ROUTE_RESULTS
     }
+    val initialRoute = remember { targetRoute }
 
     LaunchedEffect(targetRoute) {
         if (navController.currentDestination?.route != targetRoute) {
             navController.navigate(targetRoute) {
-                popUpTo(0) { inclusive = true }
+                popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true
             }
         }
@@ -61,7 +62,7 @@ fun BotoNavHost(
 
     NavHost(
         navController = navController,
-        startDestination = ROUTE_AUTH
+        startDestination = initialRoute
     ) {
         composable(ROUTE_AUTH) {
             AuthScreen(

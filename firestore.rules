@@ -171,9 +171,7 @@ service cloud.firestore {
     }
 
     match /elections/{electionId} {
-      allow get: if isSignedIn() &&
-                    isValidId(electionId) &&
-                    (isAdmin() || (resource != null && existing().status in ['active', 'closed']));
+      allow get: if isSignedIn() && isValidId(electionId);
       allow list: if isAdmin() || (isSignedIn() && resource.data.status in ['active', 'closed']);
 
       allow create: if isAdmin() &&

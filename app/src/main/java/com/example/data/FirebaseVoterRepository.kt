@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.content.Context
+import android.util.Log
 import com.example.R
 import com.example.model.BallotPositionSubmission
 import com.example.model.BallotSubmissionDoc
@@ -94,10 +95,15 @@ class FirebaseVoterRepository(
             )
         }
         val keyPath = "voter_keys/$keyHash"
+        var currentPath = keyPath
+        var currentOp = OperationType.GET
         return try {
             val uid = requireUserId()
+            Log.d("VoterAuth", "Verifying key hash=${keyHash.take(12)}... source=$source uid=$uid")
+
             val keySnap = db.collection("voter_keys").document(keyHash).get().await()
             if (!keySnap.exists()) {
+                Log.w("VoterAuth", "Key not found in Firestore: $keyPath")
                 return Result.success(
                     BoothContextResponse(
                         ok = false,
@@ -140,6 +146,8 @@ class FirebaseVoterRepository(
                 )
             }
 
+            currentPath = "elections/${keyDoc.electionId}"
+            currentOp = OperationType.GET
             val electionSnap = db.collection("elections").document(keyDoc.electionId).get().await()
             if (!electionSnap.exists()) {
                 return Result.success(
@@ -162,7 +170,7 @@ class FirebaseVoterRepository(
                     BoothContextResponse(
                         ok = false,
                         code = "ELECTION_DRAFT",
-                        message = "This election has not opened yet."
+                        message = "This election has not opened yet. Ask the admin to click Open Polls."
                     )
                 )
             }
@@ -172,6 +180,8 @@ class FirebaseVoterRepository(
             val isDeadlinePassed = electionDoc.status == "closed" || (endsAtMs != null && nowMs >= endsAtMs)
 
             if (keyDoc.status == "unused" && !isDeadlinePassed && electionDoc.status == "active") {
+                currentPath = "$keyPath (claim batch)"
+                currentOp = OperationType.WRITE
                 val logId = "log_${UUID.randomUUID().toString().replace("-", "").take(20)}"
                 db.runBatch { batch ->
                     batch.update(
@@ -196,14 +206,22 @@ class FirebaseVoterRepository(
                     )
                 }.await()
                 keyDoc = keyDoc.copy(status = "scanned", scannedByUid = uid)
+                Log.d("VoterAuth", "Claimed voter key $keyPath for election=${keyDoc.electionId}")
             }
 
             loadBoothContext(keyDoc = keyDoc, preloadedElection = electionDoc)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.GET, keyPath)
-            Result.failure(e)
+            handleFirestoreError(e, currentOp, currentPath)
+            val friendly = when ((e as? FirebaseFirestoreException)?.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    "Firestore permission denied at $currentPath. Ensure Firestore rules are deployed and polls are open."
+                FirebaseFirestoreException.Code.UNAVAILABLE ->
+                    "Network unavailable while verifying voter pass. Check your internet connection."
+                else -> e.localizedMessage ?: "Unable to verify voter key."
+            }
+            Result.failure(IllegalStateException(friendly, e))
         }
     }
 
@@ -212,7 +230,8 @@ class FirebaseVoterRepository(
         preloadedElection: ElectionDoc? = null
     ): Result<BoothContextResponse> {
         val electionId = keyDoc.electionId
-        val path = "elections/$electionId"
+        var currentPath = "elections/$electionId"
+        var currentOp = OperationType.GET
         return try {
             val uid = requireUserId()
             val electionDoc = preloadedElection ?: run {
@@ -223,11 +242,25 @@ class FirebaseVoterRepository(
                     )
             }
 
+            if (electionDoc.status == "draft") {
+                return Result.success(
+                    BoothContextResponse(
+                        ok = false,
+                        code = "ELECTION_DRAFT",
+                        message = "This election has not opened yet. Ask the admin to click Open Polls."
+                    )
+                )
+            }
+
             // Check whether this Google account already has an immutable vote claim for this election
+            currentPath = "vote_claims/${electionId}_$uid"
+            currentOp = OperationType.GET
             val claimSnap = db.collection("vote_claims").document("${electionId}_$uid").get().await()
             val effectiveStatus = if (claimSnap.exists()) "voted" else keyDoc.status
 
             val visibleStatuses = listOf("active", "closed")
+            currentPath = "elections/$electionId/teams"
+            currentOp = OperationType.LIST
             val teamsSnap = db.collection("elections").document(electionId)
                 .collection("teams")
                 .whereEqualTo("electionId", electionId)
@@ -235,6 +268,8 @@ class FirebaseVoterRepository(
                 .get()
                 .await()
 
+            currentPath = "elections/$electionId/positions"
+            currentOp = OperationType.LIST
             val positionsSnap = db.collection("elections").document(electionId)
                 .collection("positions")
                 .whereEqualTo("electionId", electionId)
@@ -242,6 +277,8 @@ class FirebaseVoterRepository(
                 .get()
                 .await()
 
+            currentPath = "elections/$electionId/candidates"
+            currentOp = OperationType.LIST
             val candidatesSnap = db.collection("elections").document(electionId)
                 .collection("candidates")
                 .whereEqualTo("electionId", electionId)
@@ -290,6 +327,11 @@ class FirebaseVoterRepository(
                     )
                 }
 
+            Log.d(
+                "VoterAuth",
+                "Loaded booth context election=$electionId status=$effectiveStatus positions=${positions.size}"
+            )
+
             val electionInfo = electionDoc.toElectionInfo()
             val voterInfo = VoterStatusInfo(
                 keyHash = keyDoc.keyHash,
@@ -313,8 +355,13 @@ class FirebaseVoterRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.GET, path)
-            Result.failure(e)
+            handleFirestoreError(e, currentOp, currentPath)
+            val friendly = when ((e as? FirebaseFirestoreException)?.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    "Firestore permission denied loading booth at $currentPath."
+                else -> e.localizedMessage ?: "Unable to load ballot booth."
+            }
+            Result.failure(IllegalStateException(friendly, e))
         }
     }
 

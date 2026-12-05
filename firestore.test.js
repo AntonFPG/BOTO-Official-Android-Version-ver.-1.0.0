@@ -247,6 +247,30 @@ test("Voter can read active ballot subcollections with Kotlin filters, but draft
   await assertFails(
     voterDb.collection("elections").doc("elec_1").collection("positions").get()
   );
+
+  // Draft election: single-doc get succeeds for status check, but list & subcollections are denied
+  await seedElectionFixture({ electionStatus: "draft" });
+  await assertSucceeds(voterDb.collection("elections").doc("elec_1").get());
+  await assertFails(
+    voterDb.collection("elections").where("status", "==", "draft").get()
+  );
+  await assertFails(
+    voterDb
+      .collection("elections")
+      .doc("elec_1")
+      .collection("positions")
+      .doc("pos_1")
+      .get()
+  );
+  await assertFails(
+    voterDb
+      .collection("elections")
+      .doc("elec_1")
+      .collection("positions")
+      .where("electionId", "==", "elec_1")
+      .where("electionStatus", "==", "draft")
+      .get()
+  );
 });
 
 test("Voter completes atomic 4-write castRankedBallot batch and duplicate vote is blocked", async () => {

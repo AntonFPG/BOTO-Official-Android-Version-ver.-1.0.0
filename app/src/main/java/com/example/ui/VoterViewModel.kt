@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.FirebaseVoterRepository
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class VoterDestination {
     AUTH,
@@ -102,7 +104,14 @@ class VoterViewModel(
 
     private fun restoreClaimedSession() {
         viewModelScope.launch {
-            val result = repository.findClaimedSession(currentUserId)
+            val result = withTimeoutOrNull(8000L) {
+                repository.findClaimedSession(currentUserId)
+            }
+            if (result == null) {
+                Log.w("VoterViewModel", "Timed out checking existing voter session for uid=$currentUserId")
+                _uiState.update { it.copy(isCheckingSession = false) }
+                return@launch
+            }
             result.fold(
                 onSuccess = { ctx ->
                     if (ctx == null || !ctx.ok || ctx.election == null || ctx.voter == null) {
@@ -111,7 +120,8 @@ class VoterViewModel(
                         applyBoothContext(ctx)
                     }
                 },
-                onFailure = {
+                onFailure = { error ->
+                    Log.w("VoterViewModel", "Failed restoring voter session: ${error.message}", error)
                     _uiState.update { it.copy(isCheckingSession = false) }
                 }
             )
@@ -136,6 +146,7 @@ class VoterViewModel(
             result.fold(
                 onSuccess = { ctx ->
                     if (!ctx.ok || ctx.election == null || ctx.voter == null) {
+                        Log.w("VoterViewModel", "Key verification rejected (${ctx.code}): ${ctx.message}")
                         _uiState.update {
                             it.copy(
                                 isAuthenticating = false,
@@ -147,6 +158,7 @@ class VoterViewModel(
                     applyBoothContext(ctx)
                 },
                 onFailure = { error ->
+                    Log.e("VoterViewModel", "Key verification error: ${error.message}", error)
                     _uiState.update {
                         it.copy(
                             isAuthenticating = false,
@@ -173,6 +185,20 @@ class VoterViewModel(
         } else {
             VoterDestination.BALLOT
         }
+
+        if (nextDestination == VoterDestination.BALLOT && ctx.positions.isEmpty()) {
+            Log.w("VoterViewModel", "Election ${election.id} has no visible positions for voter booth")
+            _uiState.update {
+                it.copy(
+                    isCheckingSession = false,
+                    isAuthenticating = false,
+                    authError = "This election has no positions published yet. Ask the admin to add positions and reopen polls."
+                )
+            }
+            return
+        }
+
+        Log.d("VoterViewModel", "Applying booth context destination=$nextDestination positions=${ctx.positions.size}")
 
         val initialDrafts = ctx.positions.associate { pos ->
             pos.id to (_uiState.value.draftsByPosition[pos.id] ?: PositionBallotDraft())

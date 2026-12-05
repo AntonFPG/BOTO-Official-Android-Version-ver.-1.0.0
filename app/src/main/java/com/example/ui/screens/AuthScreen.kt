@@ -192,6 +192,7 @@ fun AuthScreen(
                 if (hasCameraPermission) {
                     QrScannerViewport(
                         isBusy = state.isAuthenticating,
+                        authError = state.authError,
                         onQrDetected = { qrValue ->
                             onSubmitVoterKey(qrValue, "qr")
                         }
@@ -354,11 +355,19 @@ fun AuthScreen(
 @Composable
 private fun QrScannerViewport(
     isBusy: Boolean,
+    authError: String?,
     onQrDetected: (String) -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var lastDetectedCode by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(authError, isBusy) {
+        if (!isBusy && authError != null && lastDetectedCode != null) {
+            kotlinx.coroutines.delay(1800L)
+            lastDetectedCode = null
+        }
+    }
 
     val cameraController = remember {
         LifecycleCameraController(context).apply {

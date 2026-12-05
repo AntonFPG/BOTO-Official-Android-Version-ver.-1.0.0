@@ -198,8 +198,9 @@ fun GoogleGateScreen(
                                 isLoading = false
                                 authError = msg
                             },
-                            onAuthCancelled = {
+                            onAuthCancelled = { msg ->
                                 isLoading = false
+                                authError = msg
                             }
                         )
                     },

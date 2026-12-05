@@ -7,6 +7,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -38,9 +41,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
-    val user = currentUser
+    var authRefreshCount by remember { mutableIntStateOf(0) }
+    val user = remember(currentUser, authRefreshCount) { currentUser ?: auth.currentUser }
     if (user == null) {
-        GoogleGateScreen(onAuthSuccess = {})
+        GoogleGateScreen(onAuthSuccess = { authRefreshCount++ })
     } else {
         val uid = user.uid
         key(uid) {
