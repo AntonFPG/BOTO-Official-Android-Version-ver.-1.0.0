@@ -106,7 +106,7 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="reset-all-data-title"
@@ -114,20 +114,20 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
         if (e.target === e.currentTarget && !wiping) onClose();
       }}
     >
-      <div className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-6 py-4 dark:border-zinc-800">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl border border-red-200 bg-red-50 p-2 text-red-600 dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-400">
+      <div className="boto-surface flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl shadow-2xl">
+        <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/12 text-red-600 dark:bg-red-500/15 dark:text-red-400">
               <Trash2 className="h-5 w-5" />
             </div>
             <div>
               <h2
                 id="reset-all-data-title"
-                className="text-base font-bold text-zinc-950 dark:text-zinc-50"
+                className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"
               >
                 Reset All Election Data
               </h2>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">
                 Permanent fresh start for elections, QR passes, ballots, locks, and logs
               </p>
             </div>
@@ -136,24 +136,24 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={wiping}
-            className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-40 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="rounded-lg p-2 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-40 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
             aria-label="Close reset data modal"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+        <div className="flex-1 space-y-5 overflow-y-auto px-7 py-6">
           {completedSummary ? (
-            <div className="space-y-4">
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-500/30 dark:bg-emerald-950/40">
+            <div className="space-y-5">
+              <div className="rounded-2xl bg-emerald-500/10 p-5 dark:bg-emerald-500/12">
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   <div>
-                    <h3 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">
+                    <h3 className="text-sm font-semibold text-emerald-950 dark:text-emerald-200">
                       Fresh Start Complete
                     </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-emerald-800 dark:text-emerald-300">
+                    <p className="mt-1.5 text-[13px] leading-relaxed text-emerald-800 dark:text-emerald-300">
                       Permanently deleted{" "}
                       <span className="font-mono font-bold tabular-nums">
                         {completedSummary.totalDocs}
@@ -168,7 +168,7 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
             </div>
           ) : (
             <>
-              <div className="flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/35 dark:text-emerald-200">
+              <div className="flex items-start gap-3 rounded-xl bg-emerald-500/10 px-4 py-3 text-[13px] leading-relaxed text-emerald-900 dark:bg-emerald-500/12 dark:text-emerald-200">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 <span>
                   <span className="font-semibold">Admin accounts are preserved.</span>{" "}
@@ -177,8 +177,8 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
               </div>
 
               {error && (
-                <div className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200">
-                  <div className="flex items-start gap-2">
+                <div className="flex items-start justify-between gap-3 rounded-xl bg-red-500/10 px-4 py-3 text-[13px] text-red-800 dark:bg-red-500/15 dark:text-red-200">
+                  <div className="flex items-start gap-2.5">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
                     <span>{error}</span>
                   </div>
@@ -186,7 +186,7 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
                     <button
                       type="button"
                       onClick={loadInventory}
-                      className="shrink-0 rounded-lg border border-red-200 bg-white px-2 py-1 font-semibold text-red-700 hover:bg-red-50 dark:border-red-500/30 dark:bg-zinc-900 dark:text-red-300"
+                      className="boto-inset-raised shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold text-red-700 transition hover:bg-red-500/15 dark:text-red-300"
                     >
                       Rescan
                     </button>
@@ -195,50 +195,50 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
               )}
 
               {loadingInventory ? (
-                <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-zinc-200 bg-zinc-50 py-10 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
+                <div className="boto-inset flex items-center justify-center gap-2.5 rounded-2xl py-12 text-sm text-zinc-500 dark:text-zinc-400">
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Scanning current Firestore records…
                 </div>
               ) : inventory && inventory.totalDocs === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-emerald-300 bg-emerald-50/40 py-10 text-center dark:border-emerald-500/30 dark:bg-emerald-950/20">
+                <div className="flex flex-col items-center justify-center rounded-2xl bg-emerald-500/[0.08] py-12 text-center dark:bg-emerald-500/10">
                   <CheckCircle2 className="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
-                  <p className="mt-2.5 text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                  <p className="mt-3 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
                     Database is already clean
                   </p>
-                  <p className="mt-1 max-w-sm text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-1.5 max-w-sm text-[13px] text-zinc-500 dark:text-zinc-400">
                     There are 0 elections, voter passes, ballots, device locks, or audit logs to remove.
                   </p>
                 </div>
               ) : inventory ? (
                 <>
-                  <div className="flex items-center justify-between">
-                    <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                       Records Queued for Permanent Deletion ({inventory.totalDocs})
                     </p>
                     <button
                       type="button"
                       onClick={loadInventory}
                       disabled={wiping}
-                      className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100"
                     >
-                      <RefreshCw className="h-3 w-3" />
+                      <RefreshCw className="h-3.5 w-3.5" />
                       Refresh
                     </button>
                   </div>
 
                   <InventoryGrid inventory={inventory} />
 
-                  <div className="rounded-xl border border-red-200/80 bg-red-50/60 p-3.5 text-xs leading-relaxed text-red-900 dark:border-red-500/30 dark:bg-red-950/35 dark:text-red-200">
-                    <div className="flex items-center gap-1.5 font-bold">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-red-600 dark:text-red-400" />
+                  <div className="rounded-xl bg-red-500/10 p-4 text-[13px] leading-relaxed text-red-900 dark:bg-red-500/12 dark:text-red-200">
+                    <div className="flex items-center gap-2 font-semibold">
+                      <AlertTriangle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
                       Irreversible Action
                     </div>
-                    <p className="mt-1">
+                    <p className="mt-1.5">
                       This permanently erases active, draft, closed, and archived elections along with all QR keys, ballots, vote claims, device locks, holds, and audit logs. Export any CSV reports you need before continuing.
                     </p>
                   </div>
 
-                  <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-3 text-xs text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-300">
+                  <label className="boto-inset flex cursor-pointer items-start gap-3 rounded-xl p-4 text-[13px] leading-relaxed text-zinc-700 dark:text-zinc-300">
                     <input
                       type="checkbox"
                       checked={acknowledged}
@@ -254,10 +254,10 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
                   <div>
                     <label
                       htmlFor="wipe-confirm-input"
-                      className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                      className="block text-[13px] font-medium text-zinc-700 dark:text-zinc-300"
                     >
                       Type{" "}
-                      <span className="rounded bg-red-100 px-1.5 py-0.5 font-mono text-[11px] font-bold text-red-700 dark:bg-red-950 dark:text-red-300">
+                      <span className="rounded-md bg-red-500/15 px-1.5 py-0.5 font-mono text-xs font-bold text-red-700 dark:bg-red-500/20 dark:text-red-300">
                         {CONFIRM_PHRASE}
                       </span>{" "}
                       to confirm
@@ -270,14 +270,14 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
                       disabled={wiping}
                       placeholder={CONFIRM_PHRASE}
                       autoComplete="off"
-                      className="mt-1.5 w-full rounded-xl border border-zinc-300 px-3.5 py-2.5 font-mono text-sm focus:border-red-600 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:focus:border-red-400"
+                      className="mt-2 h-10 w-full rounded-xl border border-zinc-300/90 px-3.5 font-mono text-sm focus:border-red-600 focus:outline-none disabled:opacity-50 dark:border-white/[0.11] dark:focus:border-red-400"
                     />
                   </div>
                 </>
               ) : null}
 
               {wiping && (
-                <div className="flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs font-medium text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
+                <div className="flex items-center gap-3 rounded-xl bg-amber-500/12 px-4 py-3.5 text-[13px] font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
                   <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                   <span>{progressStage || "Deleting records in batches…"}</span>
                 </div>
@@ -286,12 +286,12 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 border-t border-zinc-200/80 px-6 py-3.5 dark:border-zinc-800">
+        <div className="flex items-center justify-end gap-3 border-t border-zinc-200/60 px-7 py-4 dark:border-white/[0.06]">
           {completedSummary ? (
             <button
               type="button"
               onClick={onClose}
-              className="boto-btn-primary rounded-xl px-4 py-2 text-xs font-semibold"
+              className="boto-btn-primary h-10 rounded-xl px-4 text-xs font-semibold"
             >
               Done — Start Fresh
             </button>
@@ -301,7 +301,7 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
                 type="button"
                 onClick={onClose}
                 disabled={wiping}
-                className="rounded-xl border border-zinc-300 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-40 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                className="boto-inset h-10 rounded-xl px-4 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-200/70 disabled:opacity-40 dark:text-zinc-200 dark:hover:bg-white/[0.08]"
               >
                 Cancel
               </button>
@@ -309,7 +309,7 @@ export const ResetAllDataModal: React.FC<ResetAllDataModalProps> = ({
                 type="button"
                 onClick={handleWipe}
                 disabled={!canConfirmWipe}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-red-600 dark:hover:bg-red-500"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-xs font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-red-600 dark:hover:bg-red-500"
               >
                 {wiping ? (
                   <>
@@ -347,22 +347,22 @@ const InventoryGrid: React.FC<{ inventory: WipeInventory; label?: string }> = ({
   ];
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       {label && (
-        <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
           {label}
         </p>
       )}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2.5">
         {rows.map(([name, count]) => (
           <div
             key={name}
-            className="flex items-center justify-between rounded-xl border border-zinc-200/80 bg-zinc-50/80 px-3 py-2 dark:border-zinc-800 dark:bg-zinc-900/60"
+            className="boto-inset flex items-center justify-between gap-2 rounded-xl px-4 py-3"
           >
-            <span className="text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+            <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
               {name}
             </span>
-            <span className="font-mono text-xs font-bold text-zinc-950 tabular-nums dark:text-zinc-100">
+            <span className="font-mono text-sm font-bold text-zinc-950 tabular-nums dark:text-zinc-100">
               {count}
             </span>
           </div>

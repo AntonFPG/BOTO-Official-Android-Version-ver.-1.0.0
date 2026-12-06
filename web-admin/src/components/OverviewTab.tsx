@@ -97,22 +97,22 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
   if (!election) {
     return (
-      <div className="rounded-2xl border border-dashed border-zinc-300 bg-white p-12 text-center dark:border-zinc-800 dark:bg-[#111114]">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-50 text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+      <div className="boto-surface rounded-3xl p-12 text-center sm:p-16">
+        <div className="boto-inset mx-auto flex h-14 w-14 items-center justify-center rounded-2xl text-zinc-500 dark:text-zinc-400">
           <Vote className="h-6 w-6" />
         </div>
-        <h2 className="mt-4 text-xl font-bold text-zinc-950 dark:text-zinc-50">
+        <h2 className="mt-5 text-2xl font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
           {historyCount > 0 ? "No Active Elections" : "No Election Selected"}
         </h2>
-        <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
+        <p className="mx-auto mt-2.5 max-w-md text-sm leading-relaxed text-zinc-500 dark:text-zinc-400">
           {historyCount > 0
             ? "Create a new BOTO election or open Election History to inspect closed and archived elections."
             : "Create your first BOTO election to configure teams, positions, candidates, and printable voter QR passes."}
         </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
           <button
             onClick={onOpenCreateModal}
-            className="boto-btn-primary rounded-full px-5 py-2.5 text-sm font-semibold"
+            className="boto-btn-primary h-11 rounded-xl px-6 text-sm font-semibold"
           >
             + Create New Election
           </button>
@@ -120,7 +120,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             <button
               type="button"
               onClick={onOpenHistoryModal}
-              className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-5 py-2.5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              className="boto-inset inline-flex h-11 items-center gap-2 rounded-xl px-5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-200/80 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
               <History className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
               View History ({historyCount})
@@ -350,25 +350,25 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
   const statusBadgeLabel = isDeleted ? "deleted" : election.status;
   const statusBadgeClasses = isDeleted
-    ? "border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-300"
+    ? "bg-red-500/12 text-red-700 dark:text-red-300"
     : election.status === "active"
-    ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300"
+    ? "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
     : election.status === "closed"
-    ? "border-zinc-200 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-    : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-300";
+    ? "boto-inset text-zinc-700 dark:text-zinc-300"
+    : "bg-amber-500/12 text-amber-800 dark:text-amber-300";
 
   const titleMatches = confirmTitle.trim() === election.title.trim();
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-5 rounded-2xl border border-zinc-200 bg-white p-6 lg:flex-row lg:items-center dark:border-zinc-800 dark:bg-[#111114]">
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-xl font-bold tracking-tight text-zinc-950 sm:text-2xl dark:text-zinc-50">
+    <div className="space-y-8">
+      <div className="boto-surface flex flex-col justify-between gap-6 rounded-2xl p-6 sm:p-7 lg:flex-row lg:items-center">
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-2xl font-bold tracking-tight text-zinc-950 sm:text-[1.75rem] dark:text-zinc-50">
               {election.title}
             </h2>
             <span
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${statusBadgeClasses}`}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] ${statusBadgeClasses}`}
             >
               {!isDeleted && election.status === "active" && (
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -376,14 +376,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               {statusBadgeLabel}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
-            <span className="inline-flex items-center rounded-md border border-zinc-200/90 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[13px] text-zinc-500 dark:text-zinc-400">
+            <span className="boto-inset inline-flex items-center rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
               ID: {election.id}
             </span>
             <span aria-hidden="true" className="hidden text-zinc-300 sm:inline dark:text-zinc-700">
               •
             </span>
-            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-600 sm:text-xs dark:text-zinc-400">
+            <span className="inline-flex items-center gap-2 font-mono text-xs text-zinc-600 dark:text-zinc-400">
               <Clock className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
               <span>
                 Window: {new Date(election.starts_at).toLocaleString()} →{" "}
@@ -394,13 +394,13 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         </div>
 
         {!isDeleted && (
-          <div className="flex flex-wrap items-center gap-2.5 border-t border-zinc-200/70 pt-4 lg:shrink-0 lg:justify-end lg:border-t-0 lg:pt-0 dark:border-zinc-800/80">
+          <div className="flex flex-wrap items-center gap-3 border-t border-zinc-200/60 pt-5 lg:shrink-0 lg:justify-end lg:border-t-0 lg:pt-0 dark:border-white/[0.06]">
             {election.status === "draft" && (
               <button
                 type="button"
                 disabled={!canActivate || updatingStatus}
                 onClick={() => changeElectionStatus("active")}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-45 sm:text-sm dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-45 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
               >
                 <Play className="h-4 w-4" /> Open Polls
               </button>
@@ -411,7 +411,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 type="button"
                 disabled={updatingStatus}
                 onClick={() => changeElectionStatus("closed")}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-45 sm:text-sm dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-amber-600 px-4 text-sm font-semibold text-white transition hover:bg-amber-700 disabled:opacity-45 dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
               >
                 <Square className="h-4 w-4" /> Close Polls & Unlock Results
               </button>
@@ -420,7 +420,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             {(election.status === "draft" || election.status === "active") && (
               <span
                 aria-hidden="true"
-                className="hidden h-6 w-px bg-zinc-200 sm:block dark:bg-zinc-800"
+                className="hidden h-6 w-px bg-zinc-200/80 sm:block dark:bg-white/[0.08]"
               />
             )}
 
@@ -438,7 +438,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 setDeleteError(null);
                 setShowDeleteModal(true);
               }}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-transparent px-3.5 text-xs font-medium text-zinc-600 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-zinc-200 disabled:hover:bg-transparent disabled:hover:text-zinc-600 sm:text-sm dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-red-500/40 dark:hover:bg-red-950/40 dark:hover:text-red-300 dark:disabled:hover:border-zinc-800 dark:disabled:hover:bg-transparent dark:disabled:hover:text-zinc-400"
+              className="inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-medium text-zinc-500 transition hover:bg-red-500/10 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-zinc-500 dark:text-zinc-400 dark:hover:bg-red-500/15 dark:hover:text-red-300 dark:disabled:hover:bg-transparent dark:disabled:hover:text-zinc-400"
             >
               <Trash2 className="h-4 w-4" /> Delete Election
             </button>
@@ -449,17 +449,17 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       {feedback && (
         <div
           role="status"
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm font-medium ${
+          className={`flex items-center justify-between gap-4 rounded-2xl px-5 py-4 text-sm font-medium ${
             feedback.type === "error"
-              ? "border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200"
-              : "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-200"
+              ? "bg-red-500/10 text-red-800 dark:bg-red-500/12 dark:text-red-200"
+              : "bg-emerald-500/10 text-emerald-900 dark:bg-emerald-500/12 dark:text-emerald-200"
           }`}
         >
           <span>{feedback.message}</span>
           <button
             type="button"
             onClick={() => setFeedback(null)}
-            className="rounded-lg p-1 hover:bg-black/5 dark:hover:bg-white/10"
+            className="rounded-lg p-1.5 hover:bg-black/5 dark:hover:bg-white/10"
             aria-label="Dismiss message"
           >
             <X className="h-4 w-4" />
@@ -470,24 +470,24 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       {/* Inline Results Visibility Window card */}
       <form
         onSubmit={saveResultsWindow}
-        className="flex flex-col justify-between gap-4 rounded-2xl border border-zinc-200 bg-white px-6 py-4 sm:flex-row sm:items-center dark:border-zinc-800 dark:bg-[#111114]"
+        className="boto-surface flex flex-col justify-between gap-5 rounded-2xl px-6 py-5 sm:flex-row sm:items-center sm:px-7"
       >
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 rounded-xl border border-zinc-200 bg-zinc-50 p-2 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+        <div className="flex items-start gap-4">
+          <div className="boto-inset mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-zinc-600 dark:text-zinc-300">
             <Clock className="h-4 w-4" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-zinc-950 dark:text-zinc-50">
+            <h3 className="text-base font-semibold text-zinc-950 dark:text-zinc-50">
               Results Visible For (Minutes)
             </h3>
-            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="mt-1 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">
               Controls how long voters can view their receipt and results after unlock. Changes apply to voters whose window has not yet ended.
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 sm:shrink-0">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 sm:shrink-0">
+          <div className="flex items-center gap-2.5">
             <input
               type="number"
               min={10}
@@ -498,7 +498,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               value={resultsWindowMinutes}
               onChange={(e) => setResultsWindowMinutes(e.target.value)}
               aria-label="Results visible for minutes"
-              className="w-28 rounded-xl border border-zinc-300 px-3 py-2 font-mono text-sm font-semibold text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100 dark:focus:border-zinc-300"
+              className="h-10 w-28 rounded-xl border border-zinc-300/90 px-3.5 font-mono text-sm font-semibold text-zinc-900 tabular-nums focus:border-zinc-900 focus:outline-none disabled:opacity-50 dark:border-white/[0.11] dark:text-zinc-100 dark:focus:border-zinc-300"
             />
             <span className="font-mono text-xs font-medium text-zinc-500 tabular-nums dark:text-zinc-400">
               min{" "}
@@ -512,16 +512,16 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             <button
               type="submit"
               disabled={savingWindow || !windowMinutesValid || !windowDirty}
-              className="boto-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-40"
+              className="boto-btn-primary inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-40"
             >
-              <Save className="h-3.5 w-3.5" />
+              <Save className="h-4 w-4" />
               {savingWindow ? "Saving..." : "Save Window"}
             </button>
           )}
         </div>
       </form>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
         <KpiCard
           icon={<Vote className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />}
           label="Turnout & Ballots"
@@ -560,30 +560,30 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#111114]">
-          <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
+        <div className="boto-surface rounded-2xl p-6 sm:p-7">
+          <h3 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
             Guided Launch Checklist
           </h3>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">
             Add positions and candidates to open polls. Voter QR keys can be generated before or after launch.
           </p>
-          <div className="mt-4 space-y-2.5">
+          <div className="mt-5 space-y-2.5">
             {checklistItems.map((item) => (
               <div
                 key={item.label}
-                className="flex items-center justify-between rounded-xl border border-zinc-200/70 bg-zinc-50/80 px-3.5 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/60"
+                className="boto-inset flex items-center justify-between gap-4 rounded-xl px-4 py-3.5"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-3">
                   {item.done ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                   ) : (
-                    <Circle className="h-4 w-4 text-zinc-300 dark:text-zinc-700" />
+                    <Circle className="h-4 w-4 shrink-0 text-zinc-300 dark:text-zinc-600" />
                   )}
                   <span
                     className={`text-sm font-medium ${
                       item.done
-                        ? "text-zinc-600 dark:text-zinc-400"
+                        ? "text-zinc-500 dark:text-zinc-400"
                         : "text-zinc-900 dark:text-zinc-100"
                     }`}
                   >
@@ -592,7 +592,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 </div>
                 <button
                   onClick={() => onNavigateTab(item.tab)}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-900 hover:underline dark:text-zinc-100"
+                  className="inline-flex shrink-0 items-center gap-1.5 text-[13px] font-semibold text-zinc-900 transition hover:underline dark:text-zinc-100"
                 >
                   {item.actionLabel} <ArrowRight className="h-3.5 w-3.5" />
                 </button>
@@ -601,17 +601,19 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#111114]">
-          <div className="flex items-center justify-between">
-            <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50">
+        <div className="boto-surface rounded-2xl p-6 sm:p-7">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
               Active BOTO Model Weights
             </h3>
-            <Sliders className="h-4 w-4 text-zinc-400 dark:text-zinc-500" />
+            <span className="boto-inset flex h-9 w-9 items-center justify-center rounded-xl text-zinc-500 dark:text-zinc-400">
+              <Sliders className="h-4 w-4" />
+            </span>
           </div>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+          <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">
             Configured indicators used to rank candidates once voting concludes.
           </p>
-          <div className="mt-4 space-y-3.5">
+          <div className="mt-6 space-y-4">
             {[
               ["MSS — Majority Support", election.weight_mss],
               ["CS — Top-3 Consensus", election.weight_cs],
@@ -620,13 +622,13 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               ["WRI — Representation", election.weight_wri],
             ].map(([label, weight]) => (
               <div key={String(label)}>
-                <div className="mb-1.5 flex justify-between text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                <div className="mb-2 flex justify-between text-[13px] font-medium text-zinc-700 dark:text-zinc-300">
                   <span>{label}</span>
                   <span className="font-mono font-semibold text-zinc-950 tabular-nums dark:text-zinc-100">
                     {Number(weight).toFixed(2)}
                   </span>
                 </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-200/80 dark:bg-zinc-800">
                   <div
                     className="h-full rounded-full bg-zinc-900 dark:bg-zinc-100"
                     style={{ width: `${Math.min(100, Number(weight) * 100)}%` }}
@@ -640,7 +642,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
       {showDeleteModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-election-title"
@@ -650,20 +652,20 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             }
           }}
         >
-          <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
-            <div className="flex items-center justify-between border-b border-zinc-200/80 px-6 py-4 dark:border-zinc-800">
-              <div className="flex items-center gap-2.5">
-                <div className="rounded-xl border border-red-200 bg-red-50 p-2 text-red-600 dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-400">
+          <div className="boto-surface w-full max-w-lg overflow-hidden rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/12 text-red-600 dark:text-red-400">
                   <Trash2 className="h-5 w-5" />
                 </div>
                 <div>
                   <h2
                     id="delete-election-title"
-                    className="text-base font-bold text-zinc-950 dark:text-zinc-50"
+                    className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"
                   >
                     Delete Election
                   </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">
                     Soft-delete and archive into Election History
                   </p>
                 </div>
@@ -674,29 +676,33 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   if (!deleting) setShowDeleteModal(false);
                 }}
                 disabled={deleting}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
                 aria-label="Close delete dialog"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleConfirmDelete} className="space-y-4 p-6">
-              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs leading-relaxed text-red-900 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200">
+            <form onSubmit={handleConfirmDelete} className="space-y-5 p-7">
+              <div className="rounded-xl bg-red-500/10 px-4 py-3.5 text-[13px] leading-relaxed text-red-900 dark:bg-red-500/12 dark:text-red-200">
                 <strong>Warning — This cannot be undone:</strong>{" "}
                 <span className="font-semibold">{election.title}</span> will be soft-deleted, removed from the active election selector, hidden from voters, and preserved only as a read-only <strong>Deleted</strong> entry in Election History.
               </div>
 
-              <div className="grid grid-cols-2 gap-3 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-900/70">
+              <div className="boto-inset grid grid-cols-2 gap-4 rounded-xl p-4 text-xs">
                 <div>
-                  <div className="text-zinc-500 dark:text-zinc-400">Voter Keys</div>
-                  <div className="mt-0.5 font-mono text-base font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
+                  <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-500 dark:text-zinc-400">
+                    Voter Keys
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
                     {counts?.total_keys ?? 0}
                   </div>
                 </div>
                 <div>
-                  <div className="text-zinc-500 dark:text-zinc-400">Cast Ballots</div>
-                  <div className="mt-0.5 font-mono text-base font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
+                  <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-500 dark:text-zinc-400">
+                    Cast Ballots
+                  </div>
+                  <div className="mt-1 font-mono text-xl font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
                     {ballotsCount}
                   </div>
                 </div>
@@ -705,7 +711,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               <div>
                 <label
                   htmlFor="confirm-election-title"
-                  className="mb-1.5 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  className="mb-2 block text-[13px] font-semibold text-zinc-700 dark:text-zinc-300"
                 >
                   Type <span className="font-mono text-red-600 dark:text-red-400">{election.title}</span> to confirm{" "}
                   <span className="text-red-600 dark:text-red-400">*</span>
@@ -718,14 +724,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   onChange={(e) => setConfirmTitle(e.target.value)}
                   disabled={deleting}
                   placeholder={election.title}
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-950 focus:border-red-600 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100"
+                  className="h-10 w-full rounded-xl border border-zinc-300/90 px-3.5 text-sm text-zinc-950 focus:border-red-600 focus:outline-none disabled:opacity-50 dark:border-white/[0.11] dark:text-zinc-100"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="delete-election-reason"
-                  className="mb-1.5 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  className="mb-2 block text-[13px] font-semibold text-zinc-700 dark:text-zinc-300"
                 >
                   Audit Reason <span className="text-red-600 dark:text-red-400">*</span> (min 10 characters)
                 </label>
@@ -737,35 +743,35 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                   onChange={(e) => setDeleteReason(e.target.value)}
                   disabled={deleting}
                   placeholder="e.g., Removing completed dry-run test election after verification"
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-950 focus:border-red-600 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100"
+                  className="w-full rounded-xl border border-zinc-300/90 px-3.5 py-2.5 text-sm text-zinc-950 focus:border-red-600 focus:outline-none disabled:opacity-50 dark:border-white/[0.11] dark:text-zinc-100"
                 />
-                <div className="mt-1 flex justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
+                <div className="mt-1.5 flex justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
                   <span>Recorded permanently in audit_logs</span>
                   <span className="font-mono tabular-nums">{deleteReason.trim().length}/10 min chars</span>
                 </div>
               </div>
 
               {deleteError && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300">
+                <div className="rounded-xl bg-red-500/10 px-4 py-3 text-[13px] text-red-700 dark:bg-red-500/12 dark:text-red-300">
                   {deleteError}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2.5 pt-2">
+              <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowDeleteModal(false)}
                   disabled={deleting}
-                  className="rounded-xl border border-zinc-300 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className="boto-inset h-10 rounded-xl px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-200/80 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={deleting || !titleMatches || deleteReason.trim().length < 10}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" />
                   {deleting ? "Deleting..." : "Confirm Delete Election"}
                 </button>
               </div>
@@ -783,18 +789,18 @@ const KpiCard: React.FC<{
   value: string;
   sub: string;
 }> = ({ icon, label, value, sub }) => (
-  <div className="rounded-2xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-[#111114]">
-    <div className="flex items-center justify-between">
+  <div className="boto-surface rounded-2xl p-6">
+    <div className="flex items-center justify-between gap-3">
       <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
         {label}
       </span>
-      <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+      <span className="boto-inset flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
         {icon}
       </span>
     </div>
-    <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-zinc-950 tabular-nums dark:text-zinc-50">
+    <p className="mt-4 font-mono text-3xl font-bold tracking-tight text-zinc-950 tabular-nums dark:text-zinc-50">
       {value}
     </p>
-    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{sub}</p>
+    <p className="mt-1.5 text-[13px] text-zinc-500 dark:text-zinc-400">{sub}</p>
   </div>
 );

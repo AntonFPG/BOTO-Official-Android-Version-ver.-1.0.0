@@ -187,7 +187,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
 
   if (!election) {
     return (
-      <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-[#111114] dark:text-zinc-400">
+      <div className="boto-surface rounded-2xl p-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
         Select or create an election first to view and manage voter device locks.
       </div>
     );
@@ -288,17 +288,17 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {toast && (
         <div
           role="status"
-          className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm ${
+          className={`flex items-center justify-between gap-4 rounded-2xl px-5 py-4 text-sm ${
             toast.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-200"
-              : "border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200"
+              ? "bg-emerald-500/10 text-emerald-900 dark:bg-emerald-500/12 dark:text-emerald-200"
+              : "bg-red-500/10 text-red-800 dark:bg-red-500/12 dark:text-red-200"
           }`}
         >
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             {toast.type === "success" ? (
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
             ) : (
@@ -309,7 +309,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
           <button
             type="button"
             onClick={() => setToast(null)}
-            className="rounded-lg p-1 hover:bg-black/5 dark:hover:bg-white/10"
+            className="rounded-lg p-1.5 hover:bg-black/5 dark:hover:bg-white/10"
             aria-label="Dismiss notification"
           >
             <X className="h-4 w-4" />
@@ -318,24 +318,24 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
       )}
 
       {loadError && (
-        <div className="flex items-center gap-2.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200">
+        <div className="flex items-center gap-3 rounded-2xl bg-red-500/10 px-5 py-4 text-sm text-red-800 dark:bg-red-500/12 dark:text-red-200">
           <AlertTriangle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
           <span>{loadError}</span>
         </div>
       )}
 
-      <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#111114]">
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+      <div className="boto-surface rounded-2xl p-6 sm:p-7">
+        <div className="flex flex-col justify-between gap-5 md:flex-row md:items-center">
           <div>
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+            <div className="flex items-center gap-3">
+              <div className="boto-inset flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-300">
                 <Smartphone className="h-4 w-4" />
               </div>
-              <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50">
+              <h3 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
                 Device Locks ({rows.length})
               </h3>
             </div>
-            <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="mt-2 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">
               Voted voters bound to a device in{" "}
               <span className="font-semibold text-zinc-800 dark:text-zinc-200">
                 {election.title}
@@ -344,11 +344,11 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 font-mono font-semibold text-amber-800 tabular-nums dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-300">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-3 py-1.5 font-mono text-[11px] font-semibold text-amber-800 tabular-nums dark:text-amber-300">
               <Lock className="h-3.5 w-3.5" /> {lockedCount} Locked
             </span>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-100 px-3 py-1 font-mono font-semibold text-zinc-700 tabular-nums dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+            <span className="boto-inset inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-mono text-[11px] font-semibold text-zinc-700 tabular-nums dark:text-zinc-300">
               <Unlock className="h-3.5 w-3.5" /> {resetCount} Awaiting New Device
             </span>
             {lockedCount > 0 && (
@@ -359,7 +359,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                   setClearAllReason("");
                   setClearAllError(null);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 font-semibold text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-red-500/10 px-3.5 text-xs font-semibold text-red-700 transition hover:bg-red-500/18 dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/25"
               >
                 <Trash2 className="h-3.5 w-3.5" /> Clear All Device Locks
               </button>
@@ -367,14 +367,14 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
           </div>
         </div>
 
-        <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="mt-6 flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
             {elections.length > 0 && (
               <select
                 value={election.id}
                 onChange={(e) => onSelectElection(e.target.value)}
                 aria-label="Filter device locks by election"
-                className="rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                className="h-10 rounded-xl border border-zinc-300/90 bg-white px-3.5 text-sm font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
               >
                 {elections.map((el) => (
                   <option key={el.id} value={el.id}>
@@ -384,19 +384,19 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
               </select>
             )}
 
-            <div className="relative min-w-[220px] flex-1 sm:flex-initial">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
+            <div className="relative min-w-[240px] flex-1 sm:flex-initial">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search voter key, email, UID, group..."
-                className="w-full rounded-xl border border-zinc-300 py-2 pl-9 pr-3 text-xs focus:border-zinc-900 focus:outline-none sm:w-64 dark:border-zinc-700 dark:focus:border-zinc-300"
+                className="h-10 w-full rounded-xl border border-zinc-300/90 pl-10 pr-3.5 text-sm focus:border-zinc-900 focus:outline-none sm:w-72 dark:border-white/[0.11] dark:focus:border-zinc-300"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap rounded-xl border border-zinc-200 bg-zinc-100/70 p-1 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="boto-inset flex flex-wrap gap-1 rounded-xl p-1">
             {(
               [
                 ["all", "All"],
@@ -408,7 +408,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                 key={value}
                 type="button"
                 onClick={() => setStatusFilter(value)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                   statusFilter === value
                     ? "boto-pill-active"
                     : "text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
@@ -420,28 +420,28 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
           </div>
         </div>
 
-        <div className="mt-5 overflow-x-auto">
+        <div className="mt-6 overflow-x-auto">
           {loading ? (
-            <div className="py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+            <div className="py-14 text-center text-sm text-zinc-500 dark:text-zinc-400">
               Loading device locks...
             </div>
           ) : (
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-zinc-200 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                  <th className="py-2.5 pr-4">Voter Key</th>
-                  <th className="py-2.5 pr-4">Key Status</th>
-                  <th className="py-2.5 pr-4">Device Hash</th>
-                  <th className="py-2.5 pr-4">Lock Status</th>
-                  <th className="py-2.5 pr-4">Locked At</th>
-                  <th className="py-2.5 pr-4">Last Reset</th>
-                  <th className="py-2.5 text-right">Action</th>
+                <tr className="border-b border-zinc-200/70 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:border-white/[0.07] dark:text-zinc-400">
+                  <th className="py-3 pr-5">Voter Key</th>
+                  <th className="py-3 pr-5">Key Status</th>
+                  <th className="py-3 pr-5">Device Hash</th>
+                  <th className="py-3 pr-5">Lock Status</th>
+                  <th className="py-3 pr-5">Locked At</th>
+                  <th className="py-3 pr-5">Last Reset</th>
+                  <th className="py-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800/80">
+              <tbody className="divide-y divide-zinc-200/60 dark:divide-white/[0.06]">
                 {filteredRows.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-sm text-zinc-400 dark:text-zinc-500">
+                    <td colSpan={7} className="py-12 text-center text-sm text-zinc-400 dark:text-zinc-500">
                       {rows.length === 0
                         ? "No voted voters with device locks found for this election."
                         : "No device lock records match your current filters."}
@@ -451,13 +451,13 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                   filteredRows.map((row) => (
                     <tr
                       key={`${row.voterUid}-${row.keyId}`}
-                      className="transition hover:bg-zinc-50 dark:hover:bg-zinc-900/60"
+                      className="transition hover:bg-zinc-50/80 dark:hover:bg-white/[0.02]"
                     >
-                      <td className="py-3 pr-4">
-                        <div className="font-mono font-semibold text-zinc-950 tabular-nums dark:text-zinc-50">
+                      <td className="py-4 pr-5">
+                        <div className="font-mono text-[13px] font-semibold text-zinc-950 tabular-nums dark:text-zinc-50">
                           {maskVoterKey(row.keyPrefix)}
                         </div>
-                        <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                        <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
                           {row.voterEmail ? (
                             <>
                               <span className="font-mono">{maskEmail(row.voterEmail)}</span>
@@ -469,43 +469,43 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                           <span className="font-mono">{row.voterUid.slice(0, 10)}…</span>
                         </div>
                       </td>
-                      <td className="py-3 pr-4">
-                        <span className="inline-block rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold capitalize text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300">
+                      <td className="py-4 pr-5">
+                        <span className="inline-block rounded-full bg-emerald-500/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold capitalize text-emerald-700 dark:text-emerald-300">
                           {row.keyStatus}
                         </span>
                       </td>
-                      <td className="py-3 pr-4 font-mono text-xs text-zinc-700 dark:text-zinc-300">
+                      <td className="py-4 pr-5 font-mono text-xs text-zinc-700 dark:text-zinc-300">
                         {row.deviceHashPrefix ? (
-                          <span className="rounded-md border border-zinc-200 bg-zinc-100 px-2 py-1 font-semibold text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                          <span className="boto-inset rounded-md px-2.5 py-1 font-semibold text-zinc-800 dark:text-zinc-200">
                             {row.deviceHashPrefix}
                           </span>
                         ) : (
                           <span className="text-zinc-400 dark:text-zinc-500">Cleared</span>
                         )}
                       </td>
-                      <td className="py-3 pr-4">
+                      <td className="py-4 pr-5">
                         {row.lockStatus === "locked" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-300">
+                          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                             <Lock className="h-3 w-3" /> Locked
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                          <span className="boto-inset inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
                             <Unlock className="h-3 w-3" /> Reset - awaiting new device
                           </span>
                         )}
                       </td>
-                      <td className="py-3 pr-4 text-xs text-zinc-500 whitespace-nowrap dark:text-zinc-400">
+                      <td className="py-4 pr-5 text-[13px] text-zinc-500 whitespace-nowrap dark:text-zinc-400">
                         {row.lockedAt ? new Date(row.lockedAt).toLocaleString() : "—"}
                       </td>
-                      <td className="py-3 pr-4 text-xs text-zinc-500 whitespace-nowrap dark:text-zinc-400">
+                      <td className="py-4 pr-5 text-[13px] text-zinc-500 whitespace-nowrap dark:text-zinc-400">
                         {row.lastResetAt ? new Date(row.lastResetAt).toLocaleString() : "—"}
                       </td>
-                      <td className="py-3 text-right whitespace-nowrap">
+                      <td className="py-4 text-right whitespace-nowrap">
                         {row.lockStatus === "locked" ? (
                           <button
                             type="button"
                             onClick={() => openConfirmModal(row)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-red-500/10 px-3.5 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-500/18 dark:bg-red-500/15 dark:text-red-300 dark:hover:bg-red-500/25"
                           >
                             <Unlock className="h-3.5 w-3.5" /> Remove Lock
                           </button>
@@ -526,7 +526,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
 
       {selectedRow && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-labelledby="remove-lock-title"
@@ -534,20 +534,20 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
             if (e.target === e.currentTarget) closeConfirmModal();
           }}
         >
-          <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
-            <div className="flex items-center justify-between border-b border-zinc-200/80 px-6 py-4 dark:border-zinc-800">
-              <div className="flex items-center gap-2.5">
-                <div className="rounded-xl border border-red-200 bg-red-50 p-2 text-red-600 dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-400">
+          <div className="boto-surface w-full max-w-md overflow-hidden rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/12 text-red-600 dark:text-red-400">
                   <Unlock className="h-5 w-5" />
                 </div>
                 <div>
                   <h2
                     id="remove-lock-title"
-                    className="text-base font-bold text-zinc-950 dark:text-zinc-50"
+                    className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"
                   >
                     Remove Device Lock
                   </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">
                     Re-enable replacement device access
                   </p>
                 </div>
@@ -556,19 +556,19 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                 type="button"
                 onClick={closeConfirmModal}
                 disabled={submitting}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
                 aria-label="Close dialog"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleConfirmReset} className="space-y-4 p-6">
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
+            <form onSubmit={handleConfirmReset} className="space-y-5 p-7">
+              <div className="rounded-xl bg-amber-500/10 px-4 py-3.5 text-[13px] leading-relaxed text-amber-900 dark:bg-amber-500/12 dark:text-amber-200">
                 <strong>Important:</strong> Ballot and voted status stay intact. Only the device binding is removed.
               </div>
 
-              <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-900/70">
+              <div className="boto-inset space-y-2.5 rounded-xl p-4 text-[13px]">
                 <div className="flex justify-between gap-3">
                   <span className="text-zinc-500 dark:text-zinc-400">Voter Key</span>
                   <span className="text-right font-mono font-semibold text-zinc-950 tabular-nums dark:text-zinc-100">
@@ -606,7 +606,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
               <div>
                 <label
                   htmlFor="reset-reason"
-                  className="mb-1.5 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  className="mb-2 block text-[13px] font-semibold text-zinc-700 dark:text-zinc-300"
                 >
                   Audit Reason <span className="text-red-600 dark:text-red-400">*</span> (min 10 characters)
                 </label>
@@ -618,35 +618,35 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                   onChange={(e) => setReason(e.target.value)}
                   disabled={submitting}
                   placeholder="e.g., Voter replaced lost phone at precinct help desk after ID check"
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-950 focus:border-zinc-900 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100 dark:focus:border-zinc-300"
+                  className="w-full rounded-xl border border-zinc-300/90 px-3.5 py-2.5 text-sm text-zinc-950 focus:border-zinc-900 focus:outline-none disabled:opacity-50 dark:border-white/[0.11] dark:text-zinc-100 dark:focus:border-zinc-300"
                 />
-                <div className="mt-1 flex justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
+                <div className="mt-1.5 flex justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
                   <span>Recorded permanently in audit_logs</span>
                   <span className="font-mono tabular-nums">{reason.trim().length}/10 min chars</span>
                 </div>
               </div>
 
               {modalError && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300">
+                <div className="rounded-xl bg-red-500/10 px-4 py-3 text-[13px] text-red-700 dark:bg-red-500/12 dark:text-red-300">
                   {modalError}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2.5 pt-2">
+              <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={closeConfirmModal}
                   disabled={submitting}
-                  className="rounded-xl border border-zinc-300 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className="boto-inset h-10 rounded-xl px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-200/80 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting || reason.trim().length < 10}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
                 >
-                  <Unlock className="h-3.5 w-3.5" />
+                  <Unlock className="h-4 w-4" />
                   {submitting ? "Removing Lock..." : "Confirm Remove Lock"}
                 </button>
               </div>
@@ -657,7 +657,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
 
       {showClearAllModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-labelledby="clear-all-locks-title"
@@ -667,20 +667,20 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
             }
           }}
         >
-          <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
-            <div className="flex items-center justify-between border-b border-zinc-200/80 px-6 py-4 dark:border-zinc-800">
-              <div className="flex items-center gap-2.5">
-                <div className="rounded-xl border border-red-200 bg-red-50 p-2 text-red-600 dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-400">
+          <div className="boto-surface w-full max-w-md overflow-hidden rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/12 text-red-600 dark:text-red-400">
                   <Trash2 className="h-5 w-5" />
                 </div>
                 <div>
                   <h2
                     id="clear-all-locks-title"
-                    className="text-base font-bold text-zinc-950 dark:text-zinc-50"
+                    className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"
                   >
                     Clear All Device Locks
                   </h2>
-                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">
                     Reset all {lockedCount} locked voters in this election
                   </p>
                 </div>
@@ -691,15 +691,15 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                   if (!clearingAll) setShowClearAllModal(false);
                 }}
                 disabled={clearingAll}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
                 aria-label="Close dialog"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleConfirmClearAll} className="space-y-4 p-6">
-              <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
+            <form onSubmit={handleConfirmClearAll} className="space-y-5 p-7">
+              <div className="rounded-xl bg-amber-500/10 px-4 py-3.5 text-[13px] leading-relaxed text-amber-900 dark:bg-amber-500/12 dark:text-amber-200">
                 <strong>Warning:</strong> This will remove all device locks ({lockedCount}) in{" "}
                 <span className="font-semibold">{election.title}</span>. All voted voters will be able to sign in on replacement devices. Their recorded ballots, rankings, and receipts remain completely intact.
               </div>
@@ -707,7 +707,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
               <div>
                 <label
                   htmlFor="clear-all-reason"
-                  className="mb-1.5 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  className="mb-2 block text-[13px] font-semibold text-zinc-700 dark:text-zinc-300"
                 >
                   Audit Reason <span className="text-red-600 dark:text-red-400">*</span> (min 10 characters)
                 </label>
@@ -719,35 +719,35 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                   onChange={(e) => setClearAllReason(e.target.value)}
                   disabled={clearingAll}
                   placeholder="e.g., Administrator resetting test locks for a fresh staging verification"
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-950 focus:border-zinc-900 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100 dark:focus:border-zinc-300"
+                  className="w-full rounded-xl border border-zinc-300/90 px-3.5 py-2.5 text-sm text-zinc-950 focus:border-zinc-900 focus:outline-none disabled:opacity-50 dark:border-white/[0.11] dark:text-zinc-100 dark:focus:border-zinc-300"
                 />
-                <div className="mt-1 flex justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
+                <div className="mt-1.5 flex justify-between text-[11px] text-zinc-400 dark:text-zinc-500">
                   <span>Recorded permanently in audit_logs</span>
                   <span className="font-mono tabular-nums">{clearAllReason.trim().length}/10 min chars</span>
                 </div>
               </div>
 
               {clearAllError && (
-                <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300">
+                <div className="rounded-xl bg-red-500/10 px-4 py-3 text-[13px] text-red-700 dark:bg-red-500/12 dark:text-red-300">
                   {clearAllError}
                 </div>
               )}
 
-              <div className="flex items-center justify-end gap-2.5 pt-2">
+              <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowClearAllModal(false)}
                   disabled={clearingAll}
-                  className="rounded-xl border border-zinc-300 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className="boto-inset h-10 rounded-xl px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-200/80 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={clearingAll || clearAllReason.trim().length < 10}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-4 w-4" />
                   {clearingAll ? "Clearing Locks..." : `Clear All (${lockedCount}) Locks`}
                 </button>
               </div>

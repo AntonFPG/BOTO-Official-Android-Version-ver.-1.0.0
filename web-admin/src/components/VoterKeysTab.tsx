@@ -186,7 +186,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
 
   if (!election) {
     return (
-      <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-[#111114] dark:text-zinc-400">
+      <div className="boto-surface rounded-2xl p-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
         Select or create an election first to provision voter keys and QR passes.
       </div>
     );
@@ -361,15 +361,15 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {isLocked && (
-        <div className="flex items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
-          <div className="rounded-xl bg-amber-100 p-2.5 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
+        <div className="flex items-start gap-4 rounded-2xl bg-amber-500/10 p-5 text-amber-900 dark:bg-amber-500/12 dark:text-amber-200">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-800 dark:text-amber-300">
             <Lock className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-sm font-bold">Election Closed — Voter Key Provisioning Locked</div>
-            <p className="mt-0.5 text-xs text-amber-800/80 dark:text-amber-200/80">
+            <div className="text-sm font-semibold">Election Closed — Voter Key Provisioning Locked</div>
+            <p className="mt-1 text-[13px] leading-relaxed text-amber-800/85 dark:text-amber-200/85">
               Voting has ended for {election.title}. Key provisioning and revocation are disabled. Voter registry records remain visible below for audit and verification purposes.
             </p>
           </div>
@@ -377,28 +377,28 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
       )}
 
       {!isLocked && (
-        <div className="no-print rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#111114]">
+        <div className="no-print boto-surface rounded-2xl p-6 sm:p-7">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
-              <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50">
+              <h3 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
                 Generate Voter Keys & Printable QR Passes
               </h3>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">
                 Keys are SHA-256 hashed in browser before saving to Firestore. Unscanned QR passes expire at the configured timer; scanned passes stay valid until polls close.
               </p>
             </div>
           </div>
 
           {error && (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300">
+            <div className="mt-5 rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:bg-red-500/12 dark:text-red-300">
               {error}
             </div>
           )}
 
-          <form onSubmit={handleProvision} className="mt-4 space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
+          <form onSubmit={handleProvision} className="mt-6 space-y-5">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end md:gap-5">
               <div className="md:col-span-2">
-                <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                <label className="mb-1.5 block text-[13px] font-medium text-zinc-600 dark:text-zinc-400">
                   Keys (1–250)
                 </label>
                 <input
@@ -408,12 +408,12 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                   required
                   value={count}
                   onChange={(e) => setCount(Number(e.target.value) || 1)}
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 font-mono text-sm tabular-nums focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                  className="h-10 w-full rounded-xl border border-zinc-300/90 px-3.5 font-mono text-sm tabular-nums focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
                 />
               </div>
 
               <div className="md:col-span-4">
-                <label className="mb-1 block text-xs font-semibold text-zinc-600 dark:text-zinc-400">
+                <label className="mb-1.5 block text-[13px] font-medium text-zinc-600 dark:text-zinc-400">
                   Precinct / Group Label
                 </label>
                 <input
@@ -422,7 +422,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                   value={labelOrGroup}
                   onChange={(e) => setLabelOrGroup(e.target.value)}
                   placeholder="e.g., Grade 12 - STEM or District 1"
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                  className="h-10 w-full rounded-xl border border-zinc-300/90 px-3.5 text-sm focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
                 />
               </div>
 
@@ -430,7 +430,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
               <div className="md:col-span-4">
                 <label
                   htmlFor="qr-expiry-preset"
-                  className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-400"
+                  className="mb-1.5 flex items-center gap-1.5 text-[13px] font-medium text-zinc-600 dark:text-zinc-400"
                 >
                   <Clock className="h-3.5 w-3.5 text-zinc-400" />
                   QR Expiration Timer
@@ -440,7 +440,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                     id="qr-expiry-preset"
                     value={expiryPreset}
                     onChange={(e) => setExpiryPreset(e.target.value as ExpiryPreset)}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300"
+                    className="h-10 w-full rounded-xl border border-zinc-300/90 bg-white px-3.5 text-sm text-zinc-900 focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300"
                   >
                     <option value="election_end">Match election close time (Default)</option>
                     <option value="15m">15 minutes</option>
@@ -457,7 +457,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                 <button
                   type="submit"
                   disabled={issuing}
-                  className="boto-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
+                  className="boto-btn-primary inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold disabled:opacity-50"
                 >
                   <PlusCircle className="h-4 w-4" />
                   {issuing ? "Generating..." : "Generate"}
@@ -466,8 +466,8 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
             </div>
 
             {expiryPreset === "custom" && (
-              <div className="flex flex-wrap items-center gap-3 rounded-xl border border-zinc-200 bg-zinc-50/80 px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900/60">
-                <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
+              <div className="boto-inset flex flex-wrap items-center gap-3 rounded-xl px-4 py-3.5">
+                <span className="text-[13px] font-medium text-zinc-700 dark:text-zinc-300">
                   Custom scan window:
                 </span>
                 <input
@@ -477,26 +477,26 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                   value={customValue}
                   onChange={(e) => setCustomValue(Math.max(1, Number(e.target.value) || 1))}
                   aria-label="Custom expiration duration"
-                  className="w-24 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 font-mono text-xs tabular-nums focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="h-9 w-24 rounded-lg border border-zinc-300/90 bg-white px-3 font-mono text-sm tabular-nums focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:bg-zinc-900 dark:text-zinc-100"
                 />
                 <select
                   value={customUnit}
                   onChange={(e) => setCustomUnit(e.target.value as "minutes" | "hours")}
                   aria-label="Custom expiration unit"
-                  className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+                  className="h-9 rounded-lg border border-zinc-300/90 bg-white px-3 text-sm font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:bg-zinc-900 dark:text-zinc-100"
                 >
                   <option value="minutes">Minutes</option>
                   <option value="hours">Hours</option>
                 </select>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                <span className="text-[13px] text-zinc-500 dark:text-zinc-400">
                   (Min 1 min, max 7 days, capped at election close)
                 </span>
               </div>
             )}
 
             {computedExpiryPreview && (
-              <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
-                <Clock className="h-3.5 w-3.5 text-zinc-400" />
+              <div className="flex flex-wrap items-center gap-2 text-[13px] text-zinc-500 dark:text-zinc-400">
+                <Clock className="h-4 w-4 shrink-0 text-zinc-400" />
                 <span>
                   Unscanned passes in this batch will expire at{" "}
                   <strong className="font-mono text-zinc-800 dark:text-zinc-200">
@@ -516,9 +516,9 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
       )}
 
       {issuedBatch.length > 0 && (
-        <div className="rounded-2xl border border-emerald-200 bg-white p-6 dark:border-emerald-500/30 dark:bg-[#111114]">
+        <div className="boto-surface rounded-2xl p-6 ring-1 ring-emerald-500/25 sm:p-7">
           {!batchSaved && (
-            <div className="no-print mb-4 flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-200">
+            <div className="no-print mb-5 flex items-center gap-3 rounded-xl bg-amber-500/10 px-4 py-3 text-[13px] text-amber-900 dark:bg-amber-500/12 dark:text-amber-200">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>
                 <strong>Unsaved plaintext batch:</strong> Export CSV or Print this sheet before leaving — plaintext keys are never stored in Firestore.
@@ -526,28 +526,28 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
             </div>
           )}
 
-          <div className="no-print mb-5 flex flex-col justify-between gap-3 border-b border-zinc-200/80 pb-4 sm:flex-row sm:items-center dark:border-zinc-800">
-            <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+          <div className="no-print mb-6 flex flex-col justify-between gap-4 border-b border-zinc-200/60 pb-5 sm:flex-row sm:items-center dark:border-white/[0.06]">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <div>
-                <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50">
+                <h3 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
                   Issued {issuedBatch.length} New Voter QR Pass{issuedBatch.length > 1 ? "es" : ""}
                 </h3>
-                <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">
                   Save CSV or print now — plaintext keys are only held in memory for this session.
                 </p>
               </div>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2.5">
               <button
                 onClick={downloadIssuedCsv}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                className="boto-inset inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-200/80 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 <Download className="h-4 w-4" /> Export Batch CSV
               </button>
               <button
                 onClick={handlePrintBatch}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+                className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
               >
                 <Printer className="h-4 w-4" /> Print QR Pass Sheet
               </button>
@@ -558,32 +558,32 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
             {issuedBatch.map((item) => (
               <div
                 key={item.plaintext_key}
-                className="flex items-center gap-4 rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 break-inside-avoid dark:border-zinc-800 dark:bg-zinc-900/70 print:border-zinc-300 print:bg-white"
+                className="boto-inset flex items-center gap-4 rounded-2xl p-4 break-inside-avoid print:border print:border-zinc-300 print:bg-white"
               >
-                <div className="rounded-lg border border-zinc-200 bg-white p-2">
+                <div className="shrink-0 rounded-xl bg-white p-2.5 shadow-2xs print:border print:border-zinc-200">
                   <QRCodeSVG value={item.qr_payload} size={88} level="M" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 print:text-zinc-700">
+                  <p className="truncate font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-zinc-600 dark:text-zinc-400 print:text-zinc-700">
                     {election.title}
                   </p>
-                  <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">
                     {item.label_or_group}
                   </p>
-                  <p className="mt-1.5 font-mono text-sm font-bold text-zinc-950 tabular-nums dark:text-zinc-50 print:text-zinc-950">
+                  <p className="mt-2 font-mono text-sm font-bold text-zinc-950 tabular-nums dark:text-zinc-50 print:text-zinc-950">
                     {item.plaintext_key}
                   </p>
                   {item.expires_at && (
-                    <p className="mt-1 font-mono text-[10px] text-zinc-500 dark:text-zinc-400 print:text-zinc-600">
+                    <p className="mt-1 font-mono text-[11px] text-zinc-500 dark:text-zinc-400 print:text-zinc-600">
                       Valid until {new Date(item.expires_at).toLocaleString()}
                     </p>
                   )}
                   <button
                     type="button"
                     onClick={() => copyText(item.plaintext_key)}
-                    className="no-print mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    className="no-print mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 transition hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
                   >
-                    <Copy className="h-3 w-3" />
+                    <Copy className="h-3.5 w-3.5" />
                     {copiedKey === item.plaintext_key ? "Copied" : "Copy Key"}
                   </button>
                 </div>
@@ -593,30 +593,30 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
         </div>
       )}
 
-      <div className="no-print rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#111114]">
-        <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-zinc-200 bg-zinc-50 text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
+      <div className="no-print boto-surface rounded-2xl p-6 sm:p-7">
+        <div className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div className="flex items-center gap-3">
+            <div className="boto-inset flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-300">
               <KeyRound className="h-4 w-4" />
             </div>
-            <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50">
+            <h3 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
               Voter Key Registry ({voterKeys.length})
             </h3>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-zinc-400" />
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative min-w-[220px] flex-1 sm:flex-initial">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search prefix, group, receipt..."
-                className="rounded-xl border border-zinc-300 py-2 pl-9 pr-3 text-xs focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                className="h-10 w-full rounded-xl border border-zinc-300/90 pl-10 pr-3.5 text-sm focus:border-zinc-900 focus:outline-none sm:w-64 dark:border-white/[0.11] dark:focus:border-zinc-300"
               />
             </div>
 
-            <div className="flex flex-wrap rounded-xl border border-zinc-200 bg-zinc-100/70 p-1 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="boto-inset flex flex-wrap gap-1 rounded-xl p-1">
               {(
                 [
                   ["all", "All"],
@@ -630,7 +630,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                 <button
                   key={st}
                   onClick={() => setStatusFilter(st)}
-                  className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                     statusFilter === st
                       ? "boto-pill-active"
                       : "text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
@@ -646,20 +646,20 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b border-zinc-200 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                <th className="py-2.5 pr-4">Key Prefix</th>
-                <th className="py-2.5 pr-4">Group / Precinct</th>
-                <th className="py-2.5 pr-4">Status</th>
-                <th className="py-2.5 pr-4">Expires</th>
-                <th className="py-2.5 pr-4">Scanned / Voted</th>
-                <th className="py-2.5 pr-4">Receipt</th>
-                <th className="py-2.5 text-right">Action</th>
+              <tr className="border-b border-zinc-200/70 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:border-white/[0.07] dark:text-zinc-400">
+                <th className="py-3 pr-5">Key Prefix</th>
+                <th className="py-3 pr-5">Group / Precinct</th>
+                <th className="py-3 pr-5">Status</th>
+                <th className="py-3 pr-5">Expires</th>
+                <th className="py-3 pr-5">Scanned / Voted</th>
+                <th className="py-3 pr-5">Receipt</th>
+                <th className="py-3 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800/80">
+            <tbody className="divide-y divide-zinc-200/60 dark:divide-white/[0.06]">
               {filteredKeys.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-sm text-zinc-400 dark:text-zinc-500">
+                  <td colSpan={7} className="py-12 text-center text-sm text-zinc-400 dark:text-zinc-500">
                     No matching voter keys found.
                   </td>
                 </tr>
@@ -670,73 +670,73 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                   return (
                     <tr
                       key={k.id}
-                      className="transition hover:bg-zinc-50 dark:hover:bg-zinc-900/60"
+                      className="transition hover:bg-zinc-50/80 dark:hover:bg-white/[0.02]"
                     >
-                      <td className="py-2.5 pr-4 font-mono text-xs font-bold text-zinc-950 tabular-nums dark:text-zinc-100">
+                      <td className="py-3.5 pr-5 font-mono text-[13px] font-semibold text-zinc-950 tabular-nums dark:text-zinc-100">
                         {maskVoterKey(k.key_prefix)}
                       </td>
-                      <td className="py-2.5 pr-4 text-xs text-zinc-700 dark:text-zinc-300">
+                      <td className="py-3.5 pr-5 text-sm text-zinc-700 dark:text-zinc-300">
                         {k.label_or_group}
                       </td>
-                      <td className="py-2.5 pr-4">
+                      <td className="py-3.5 pr-5">
                         <StatusBadge status={k.status} expired={expired} />
                       </td>
-                      <td className="py-2.5 pr-4 text-xs text-zinc-500 dark:text-zinc-400">
+                      <td className="py-3.5 pr-5 text-[13px] text-zinc-500 dark:text-zinc-400">
                         {k.status === "voted" ? (
                           <span className="text-zinc-400 dark:text-zinc-500">Redeemed</span>
                         ) : k.status === "revoked" ? (
                           <span className="text-zinc-400 dark:text-zinc-500">—</span>
                         ) : k.status === "scanned" ? (
                           <div>
-                            <div className="font-mono text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                            <div className="font-mono text-xs font-medium text-emerald-700 dark:text-emerald-400">
                               Valid until close
                             </div>
-                            <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                            <div className="mt-0.5 text-[11px] text-zinc-400 dark:text-zinc-500">
                               {new Date(election.ends_at).toLocaleString()}
                             </div>
                           </div>
                         ) : expired ? (
                           <div>
-                            <div className="font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                            <div className="font-mono text-xs font-semibold text-amber-700 dark:text-amber-400">
                               Expired
                             </div>
-                            <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                            <div className="mt-0.5 text-[11px] text-zinc-400 dark:text-zinc-500">
                               {new Date(effectiveExpiry).toLocaleString()}
                             </div>
                           </div>
                         ) : (
                           <div>
-                            <div className="font-mono text-[11px] font-semibold text-zinc-800 tabular-nums dark:text-zinc-200">
+                            <div className="font-mono text-xs font-semibold text-zinc-800 tabular-nums dark:text-zinc-200">
                               {formatRemainingDuration(effectiveExpiry, nowMs)}
                             </div>
-                            <div className="text-[11px] text-zinc-400 dark:text-zinc-500">
+                            <div className="mt-0.5 text-[11px] text-zinc-400 dark:text-zinc-500">
                               {new Date(effectiveExpiry).toLocaleString()}
                             </div>
                           </div>
                         )}
                       </td>
-                      <td className="py-2.5 pr-4 text-xs text-zinc-500 dark:text-zinc-400">
+                      <td className="py-3.5 pr-5 text-[13px] text-zinc-500 dark:text-zinc-400">
                         {k.voted_at
                           ? `Voted ${new Date(k.voted_at).toLocaleString()}`
                           : k.scanned_at
                           ? `Scanned ${new Date(k.scanned_at).toLocaleString()}`
                           : "—"}
                       </td>
-                      <td className="py-2.5 pr-4 font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
+                      <td className="py-3.5 pr-5 font-mono text-[13px] text-zinc-600 tabular-nums dark:text-zinc-400">
                         {k.receipt_code ?? k.revoked_reason ?? "—"}
                       </td>
-                      <td className="py-2.5 text-right">
+                      <td className="py-3.5 text-right">
                         {isLocked ? (
                           <span className="text-xs text-zinc-400 dark:text-zinc-500">Locked</span>
                         ) : k.status !== "voted" && k.status !== "revoked" ? (
                           <button
                             onClick={() => openRevokeModal(k)}
-                            className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50"
+                            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/15"
                           >
                             <Ban className="h-3.5 w-3.5" /> Revoke
                           </button>
                         ) : (
-                          <span className="text-xs text-zinc-300 dark:text-zinc-600">Locked</span>
+                          <span className="text-xs text-zinc-400 dark:text-zinc-600">Locked</span>
                         )}
                       </td>
                     </tr>
@@ -751,7 +751,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
       {/* Accessible Revoke Confirmation Modal (replaces native window.prompt) */}
       {revokeTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
           role="dialog"
           aria-modal="true"
           aria-labelledby="revoke-key-title"
@@ -761,20 +761,20 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
             }
           }}
         >
-          <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
-            <div className="flex items-center justify-between border-b border-zinc-200/80 px-6 py-4 dark:border-zinc-800">
-              <div className="flex items-center gap-2.5">
-                <div className="rounded-xl border border-red-200 bg-red-50 p-2 text-red-600 dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-400">
+          <div className="boto-surface w-full max-w-md overflow-hidden rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/12 text-red-600 dark:text-red-400">
                   <Ban className="h-5 w-5" />
                 </div>
                 <div>
                   <h2
                     id="revoke-key-title"
-                    className="text-base font-bold text-zinc-950 dark:text-zinc-50"
+                    className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"
                   >
                     Revoke Voter Key
                   </h2>
-                  <p className="font-mono text-xs text-zinc-500 dark:text-zinc-400">
+                  <p className="mt-0.5 font-mono text-xs text-zinc-500 dark:text-zinc-400">
                     {maskVoterKey(revokeTarget.key_prefix)} · {revokeTarget.label_or_group}
                   </p>
                 </div>
@@ -785,22 +785,22 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                   if (!revoking) setRevokeTarget(null);
                 }}
                 disabled={revoking}
-                className="rounded-lg p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-50 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
                 aria-label="Close revoke dialog"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={handleConfirmRevoke} className="space-y-4 p-6">
-              <p className="text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
+            <form onSubmit={handleConfirmRevoke} className="space-y-5 p-7">
+              <p className="text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                 Revoking this QR pass immediately prevents it from being scanned or used to cast a ballot. This action is permanent and logged in the election audit trail.
               </p>
 
               <div>
                 <label
                   htmlFor="revoke-key-reason"
-                  className="mb-1.5 block text-xs font-semibold text-zinc-700 dark:text-zinc-300"
+                  className="mb-2 block text-[13px] font-semibold text-zinc-700 dark:text-zinc-300"
                 >
                   Revocation Reason
                 </label>
@@ -812,25 +812,25 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                   onChange={(e) => setRevokeReason(e.target.value)}
                   disabled={revoking}
                   placeholder="e.g., Issued in error / replaced"
-                  className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-950 focus:border-red-600 focus:outline-none disabled:opacity-50 dark:border-zinc-700 dark:text-zinc-100"
+                  className="h-10 w-full rounded-xl border border-zinc-300/90 px-3.5 text-sm text-zinc-950 focus:border-red-600 focus:outline-none disabled:opacity-50 dark:border-white/[0.11] dark:text-zinc-100"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-1">
+              <div className="flex items-center justify-end gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => setRevokeTarget(null)}
                   disabled={revoking}
-                  className="rounded-xl border border-zinc-300 bg-white px-4 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className="boto-inset h-10 rounded-xl px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-200/80 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={revoking}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                  className="inline-flex h-10 items-center gap-2 rounded-xl bg-red-600 px-4 text-sm font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
                 >
-                  <Ban className="h-3.5 w-3.5" />
+                  <Ban className="h-4 w-4" />
                   {revoking ? "Revoking..." : "Confirm Revoke"}
                 </button>
               </div>
@@ -848,25 +848,21 @@ const StatusBadge: React.FC<{ status: VoterKeyStatus; expired: boolean }> = ({
 }) => {
   if (expired) {
     return (
-      <span className="inline-block rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:border-amber-500/40 dark:bg-amber-950/60 dark:text-amber-300">
+      <span className="inline-block rounded-full bg-amber-500/15 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300">
         Expired
       </span>
     );
   }
   const styles: Record<VoterKeyStatus, string> = {
-    unused:
-      "border-zinc-200 bg-zinc-100 text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
-    scanned:
-      "border-sky-200 bg-sky-50 text-sky-800 dark:border-sky-500/30 dark:bg-sky-950/50 dark:text-sky-300",
-    voted:
-      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300",
-    revoked:
-      "border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-950/50 dark:text-red-300",
+    unused: "boto-inset text-zinc-700 dark:text-zinc-300",
+    scanned: "bg-sky-500/12 text-sky-800 dark:text-sky-300",
+    voted: "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
+    revoked: "bg-red-500/12 text-red-700 dark:text-red-300",
   };
   const label = status === "unused" ? "Active" : status;
   return (
     <span
-      className={`inline-block rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold capitalize ${styles[status]}`}
+      className={`inline-block rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold capitalize ${styles[status]}`}
     >
       {label}
     </span>

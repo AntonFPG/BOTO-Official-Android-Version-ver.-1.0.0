@@ -163,7 +163,7 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-election-title"
@@ -173,36 +173,36 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
         }
       }}
     >
-      <div className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-6 py-4 dark:border-zinc-800">
+      <div className="boto-surface w-full max-w-xl overflow-hidden rounded-2xl shadow-2xl">
+        <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <h2
                 id="create-election-title"
-                className="text-lg font-bold text-zinc-950 dark:text-zinc-50"
+                className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"
               >
                 Create New Election
               </h2>
-              <span className="rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+              <span className="boto-inset rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-600 dark:text-zinc-300">
                 Step {step} / 2
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+            <p className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400">
               {step === 1 ? "Details & Schedule" : "BOTO Model Weights"}
             </p>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+            className="rounded-lg p-2 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-white/[0.06] dark:hover:text-zinc-200"
             aria-label="Close modal"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5 p-6">
+        <form onSubmit={handleSubmit} className="space-y-5 p-7">
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300">
+            <div className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">
               {error}
             </div>
           )}
@@ -210,7 +210,7 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
           {step === 1 ? (
             <>
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                <label className="mb-2 block text-[13px] font-medium text-zinc-700 dark:text-zinc-300">
                   Election Title
                 </label>
                 <input
@@ -219,12 +219,12 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g., 2026 Student Government General Election"
-                  className="w-full rounded-xl border border-zinc-300 px-3.5 py-2.5 text-sm focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                  className="h-10 w-full rounded-xl border border-zinc-300/90 px-3.5 text-sm focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
                 />
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                <label className="mb-2 block text-[13px] font-medium text-zinc-700 dark:text-zinc-300">
                   Description (Optional)
                 </label>
                 <textarea
@@ -232,13 +232,13 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Brief voter-facing instructions or election scope"
-                  className="w-full rounded-xl border border-zinc-300 px-3.5 py-2.5 text-sm focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                  className="w-full rounded-xl border border-zinc-300/90 px-3.5 py-2.5 text-sm focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
                 />
               </div>
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                  <label className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-zinc-700 dark:text-zinc-300">
                     <Calendar className="h-3.5 w-3.5 text-zinc-400" /> Voting Opens
                   </label>
                   <input
@@ -246,11 +246,11 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                     required
                     value={startsAt}
                     onChange={(e) => setStartsAt(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                    className="h-10 w-full rounded-xl border border-zinc-300/90 px-3.5 text-sm focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                  <label className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-zinc-700 dark:text-zinc-300">
                     <Calendar className="h-3.5 w-3.5 text-zinc-400" /> Voting Closes & Unlock
                   </label>
                   <input
@@ -258,13 +258,13 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                     required
                     value={endsAt}
                     onChange={(e) => setEndsAt(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                    className="h-10 w-full rounded-xl border border-zinc-300/90 px-3.5 text-sm focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                <label className="mb-2 block text-[13px] font-medium text-zinc-700 dark:text-zinc-300">
                   Results Visible For (Minutes)
                 </label>
                 <input
@@ -274,22 +274,22 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                   required
                   value={resultsWindowMinutes}
                   onChange={(e) => setResultsWindowMinutes(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 px-3.5 py-2.5 font-mono text-sm tabular-nums focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                  className="h-10 w-full rounded-xl border border-zinc-300/90 px-3.5 font-mono text-sm tabular-nums focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
                 />
-                <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+                <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                   Duration results remain accessible to voters after unlock (default 1440 = 24 hours).
                 </p>
               </div>
 
               {existingElections.length > 0 && (
                 <div>
-                  <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
+                  <label className="mb-2 flex items-center gap-1.5 text-[13px] font-medium text-zinc-700 dark:text-zinc-300">
                     <Copy className="h-3.5 w-3.5 text-zinc-400" /> Copy Teams & Positions From (Optional)
                   </label>
                   <select
                     value={cloneFromId}
                     onChange={(e) => setCloneFromId(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-sm focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                    className="h-10 w-full rounded-xl border border-zinc-300/90 bg-white px-3.5 text-sm focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
                   >
                     <option value="">Start completely fresh</option>
                     {existingElections.map((el) => (
@@ -301,11 +301,11 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                 </div>
               )}
 
-              <div className="flex justify-end gap-3 pt-2">
+              <div className="flex justify-end gap-3 border-t border-zinc-200/60 pt-5 dark:border-white/[0.06]">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-xl border border-zinc-300 px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className="boto-inset h-10 rounded-xl px-4 text-sm font-medium text-zinc-700 transition hover:bg-zinc-200/70 dark:text-zinc-200 dark:hover:bg-white/[0.08]"
                 >
                   Cancel
                 </button>
@@ -319,7 +319,7 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                     setError(null);
                     setStep(2);
                   }}
-                  className="boto-btn-primary rounded-xl px-5 py-2.5 text-sm font-semibold"
+                  className="boto-btn-primary h-10 rounded-xl px-5 text-sm font-semibold"
                 >
                   Next: BOTO Weights
                 </button>
@@ -327,10 +327,10 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
             </>
           ) : (
             <>
-              <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900/70">
-                <div className="mb-3 flex items-center justify-between">
+              <div className="boto-inset rounded-xl p-5">
+                <div className="mb-4 flex items-center justify-between gap-2">
                   <span className="flex items-center gap-2 text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-                    <Sliders className="h-4 w-4 text-zinc-600 dark:text-zinc-400" /> BOTO Framework Weights
+                    <Sliders className="h-4 w-4 text-zinc-500 dark:text-zinc-400" /> BOTO Framework Weights
                   </span>
                   <button
                     type="button"
@@ -341,7 +341,7 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   {(
                     [
                       ["mss", "MSS — Majority Support (0.25)"],
@@ -352,7 +352,7 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                     ] as const
                   ).map(([key, label]) => (
                     <div key={key}>
-                      <label className="mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                      <label className="mb-1.5 block text-xs font-medium text-zinc-600 dark:text-zinc-400">
                         {label}
                       </label>
                       <input
@@ -367,14 +367,14 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                             [key]: Number(e.target.value) || 0,
                           }))
                         }
-                        className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 font-mono text-sm tabular-nums focus:border-zinc-900 focus:outline-none dark:border-zinc-700 dark:focus:border-zinc-300"
+                        className="h-10 w-full rounded-xl border border-zinc-300/90 bg-white px-3.5 font-mono text-sm tabular-nums focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
                       />
                     </div>
                   ))}
                 </div>
 
-                <div className="mt-3 flex items-center justify-between border-t border-zinc-200 pt-3 text-sm dark:border-zinc-800">
-                  <span className="text-zinc-600 dark:text-zinc-400">
+                <div className="mt-4 flex items-center justify-between border-t border-zinc-200/60 pt-4 text-sm dark:border-white/[0.06]">
+                  <span className="text-[13px] text-zinc-600 dark:text-zinc-400">
                     Total Weight Sum (must equal 1.00):
                   </span>
                   <span
@@ -389,18 +389,18 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
                 </div>
               </div>
 
-              <div className="flex justify-between pt-2">
+              <div className="flex justify-between gap-3 border-t border-zinc-200/60 pt-5 dark:border-white/[0.06]">
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="rounded-xl border border-zinc-300 px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                  className="boto-inset h-10 rounded-xl px-4 text-sm font-medium text-zinc-700 transition hover:bg-zinc-200/70 dark:text-zinc-200 dark:hover:bg-white/[0.08]"
                 >
                   Back
                 </button>
                 <button
                   type="submit"
                   disabled={saving || !weightsValid}
-                  className="boto-btn-primary inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-50"
+                  className="boto-btn-primary inline-flex h-10 items-center gap-2 rounded-xl px-5 text-sm font-semibold disabled:opacity-50"
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   {saving ? "Creating..." : "Create Draft Election"}

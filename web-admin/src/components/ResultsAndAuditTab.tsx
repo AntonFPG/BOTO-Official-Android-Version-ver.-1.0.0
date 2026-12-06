@@ -56,7 +56,7 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
 
   if (!election) {
     return (
-      <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-[#111114] dark:text-zinc-400">
+      <div className="boto-surface rounded-2xl p-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
         Select or create an election first to view BOTO results and audit logs.
       </div>
     );
@@ -104,16 +104,16 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {/* Section Switcher + Export Controls */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex gap-1 rounded-2xl border border-zinc-200 bg-white p-1.5 dark:border-zinc-800 dark:bg-[#111114]">
+      <div className="no-print flex flex-wrap items-center justify-between gap-4">
+        <div className="boto-surface inline-flex gap-1.5 rounded-2xl p-1.5">
           <button
             onClick={() => setSection("results")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+            className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium transition ${
               section === "results"
                 ? "boto-pill-active"
-                : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100"
+                : "text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100"
             }`}
           >
             <BarChart3 className="h-4 w-4" />
@@ -121,10 +121,10 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
           </button>
           <button
             onClick={() => setSection("audit")}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition sm:text-sm ${
+            className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium transition ${
               section === "audit"
                 ? "boto-pill-active"
-                : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100"
+                : "text-zinc-600 hover:bg-zinc-100/80 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-white/[0.06] dark:hover:text-zinc-100"
             }`}
           >
             <ShieldCheck className="h-4 w-4" />
@@ -133,16 +133,16 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
         </div>
 
         {section === "results" && results && (
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2.5">
             <button
               onClick={exportCsv}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              className="boto-inset inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-200/70 dark:text-zinc-200 dark:hover:bg-white/[0.08]"
             >
               <Download className="h-4 w-4" /> Export CSV
             </button>
             <button
               onClick={() => window.print()}
-              className="boto-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold"
+              className="boto-btn-primary inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-semibold"
             >
               <Printer className="h-4 w-4" /> Print Official Report
             </button>
@@ -152,13 +152,13 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
 
       {section === "results" ? (
         !results ? (
-          <div className="rounded-2xl border border-zinc-200 bg-white p-8 text-center text-sm text-zinc-500 dark:border-zinc-800 dark:bg-[#111114] dark:text-zinc-400">
+          <div className="boto-surface rounded-2xl p-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
             Loading official BOTO analytics...
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-8">
             {/* Turnout & Status Header */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               <StatTile
                 label="Ballots Cast"
                 value={String(results.overview.ballots_cast)}
@@ -188,34 +188,34 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
 
             {/* Team Standings */}
             {results.team_standings.length > 0 && (
-              <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#111114]">
-                <div className="mb-4 flex items-center gap-2">
+              <div className="boto-surface rounded-2xl p-6 sm:p-7">
+                <div className="mb-5 flex items-center gap-2.5">
                   <Trophy className="h-5 w-5 text-amber-500" />
-                  <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50">
+                  <h3 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
                     Team / Slate Standings
                   </h3>
                 </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {results.team_standings.map((team) => (
                     <div
                       key={team.team_id}
-                      className="flex items-center justify-between rounded-xl border border-zinc-200/80 bg-zinc-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-900/60"
+                      className="boto-inset flex items-center justify-between gap-4 rounded-xl p-4 sm:p-5"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3.5">
                         <span
-                          className="h-3.5 w-3.5 rounded-full"
+                          className="h-3.5 w-3.5 shrink-0 rounded-full"
                           style={{ backgroundColor: team.color_hex }}
                         />
                         <div>
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm font-bold text-zinc-950 dark:text-zinc-50">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm font-semibold text-zinc-950 dark:text-zinc-50">
                               {team.team_name}
                             </span>
-                            <span className="rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-[11px] font-bold text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                            <span className="boto-inset-raised rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-600 dark:text-zinc-300">
                               {team.short_code}
                             </span>
                           </div>
-                          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                          <p className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400">
                             {team.total_candidates} candidate{team.total_candidates > 1 ? "s" : ""} •
                             Avg BOTO{" "}
                             <span className="font-mono tabular-nums">
@@ -224,11 +224,11 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                           </p>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <p className="font-mono text-lg font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
+                      <div className="shrink-0 text-right">
+                        <p className="font-mono text-xl font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
                           {team.seats_won}
                         </p>
-                        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                        <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                           seats
                         </p>
                       </div>
@@ -239,15 +239,15 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
             )}
 
             {/* Interactive Weight Sensitivity Explorer (What-If Simulation Only) */}
-            <div className="no-print rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#111114]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Sliders className="h-4 w-4 text-zinc-600 dark:text-zinc-400" />
-                  <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50">
+            <div className="no-print boto-surface rounded-2xl p-6 sm:p-7">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Sliders className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+                  <h3 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
                     BOTO Weight Sensitivity Explorer
                   </h3>
                   {simWeights && (
-                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/50 dark:text-amber-300">
+                    <span className="rounded-full bg-amber-500/12 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
                       Previewing What-If Weights
                     </span>
                   )}
@@ -261,11 +261,11 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                   </button>
                 )}
               </div>
-              <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="mt-1.5 text-[13px] leading-relaxed text-zinc-500 dark:text-zinc-400">
                 Inspect how shifting indicator weights affects candidate rankings in-memory without altering the official database configuration.
               </p>
 
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-5">
                 {(
                   [
                     ["mss", "MSS"],
@@ -277,11 +277,11 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                 ).map(([key, label]) => (
                   <div
                     key={key}
-                    className="rounded-xl border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/70"
+                    className="boto-inset rounded-xl p-4"
                   >
                     <div className="flex items-center justify-between text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-                      <span className="font-mono">{label}</span>
-                      <span className="font-mono text-zinc-950 tabular-nums dark:text-zinc-100">
+                      <span className="font-mono tracking-[0.06em]">{label}</span>
+                      <span className="font-mono text-sm font-bold text-zinc-950 tabular-nums dark:text-zinc-100">
                         {activeWeights[key].toFixed(2)}
                       </span>
                     </div>
@@ -297,12 +297,12 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                           [key]: Number(e.target.value),
                         })
                       }
-                      className="mt-2 w-full accent-zinc-900 dark:accent-zinc-100"
+                      className="mt-3 w-full accent-zinc-900 dark:accent-zinc-100"
                     />
                   </div>
                 ))}
               </div>
-              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-[13px] text-zinc-500 dark:text-zinc-400">
                 <p>
                   Simulated weight sum:{" "}
                   <span
@@ -328,7 +328,7 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                       const wri = Math.max(0, round2(1 - (mss + cs + pss + wcs)));
                       setSimWeights({ mss, cs, pss, wcs, wri });
                     }}
-                    className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80"
+                    className="rounded-lg bg-amber-500/15 px-3 py-1.5 text-xs font-semibold text-amber-800 transition hover:bg-amber-500/25 dark:bg-amber-500/20 dark:text-amber-300 dark:hover:bg-amber-500/30"
                   >
                     Normalize to 1.00
                   </button>
@@ -350,18 +350,18 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
         )
       ) : (
         /* Append-Only Audit Log View */
-        <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#111114]">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="boto-surface rounded-2xl p-6 sm:p-7">
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h3 className="text-base font-bold text-zinc-950 dark:text-zinc-50">
+              <h3 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
                 Immutable Election Audit Log
               </h3>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="mt-1 text-[13px] text-zinc-500 dark:text-zinc-400">
                 Every admin lifecycle change and voter ballot confirmation is recorded as an append-only entry.
               </p>
             </div>
 
-            <div className="flex rounded-xl border border-zinc-200 bg-zinc-100/70 p-1 dark:border-zinc-800 dark:bg-zinc-900">
+            <div className="boto-inset flex rounded-xl p-1">
               {(
                 [
                   ["all", "All Events"],
@@ -372,7 +372,7 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                 <button
                   key={key}
                   onClick={() => setAuditFilter(key)}
-                  className={`rounded-lg px-3 py-1 text-xs font-semibold transition ${
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                     auditFilter === key
                       ? "boto-pill-active"
                       : "text-zinc-600 hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
@@ -384,9 +384,9 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {filteredLogs.length === 0 ? (
-              <p className="py-8 text-center text-sm text-zinc-400 dark:text-zinc-500">
+              <p className="py-12 text-center text-sm text-zinc-400 dark:text-zinc-500">
                 No audit log events match this filter.
               </p>
             ) : (
@@ -395,23 +395,23 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                 return (
                   <div
                     key={log.id}
-                    className={`rounded-xl border p-3.5 ${
+                    className={`rounded-xl p-4 ${
                       isAnomaly
-                        ? "border-amber-200 bg-amber-50/70 dark:border-amber-500/30 dark:bg-amber-950/35"
-                        : "border-zinc-200/80 bg-zinc-50/60 dark:border-zinc-800 dark:bg-zinc-900/50"
+                        ? "bg-amber-500/10 dark:bg-amber-500/12"
+                        : "boto-inset"
                     }`}
                   >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         {isAnomaly ? (
-                          <ShieldAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                          <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
                         ) : (
-                          <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         )}
                         <span className="font-mono text-xs font-bold text-zinc-950 dark:text-zinc-100">
                           {log.event_type}
                         </span>
-                        <span className="rounded border border-zinc-200 bg-white px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-600 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                        <span className="boto-inset-raised rounded-md px-2 py-0.5 font-mono text-[11px] font-medium text-zinc-600 dark:text-zinc-300">
                           {log.actor_type}: {log.actor_id.slice(0, 12)}
                         </span>
                       </div>
@@ -421,7 +421,7 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                     </div>
 
                     {Object.keys(log.details_json ?? {}).length > 0 && (
-                      <p className="mt-1.5 break-all font-mono text-xs text-zinc-600 dark:text-zinc-400">
+                      <p className="mt-2 break-all font-mono text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
                         {JSON.stringify(log.details_json)}
                       </p>
                     )}
@@ -456,25 +456,33 @@ const PositionResultCard: React.FC<{
   }, [position.candidates]);
 
   return (
-    <div className="rounded-2xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-[#111114]">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="boto-surface rounded-2xl p-6 sm:p-7">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Award className="h-5 w-5 text-zinc-800 dark:text-zinc-200" />
-            <h3 className="text-lg font-bold text-zinc-950 dark:text-zinc-50">{position.title}</h3>
-            <span className="rounded-full border border-zinc-200 bg-zinc-100 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Award className="h-5 w-5 text-zinc-700 dark:text-zinc-300" />
+            <h3 className="text-xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+              {position.title}
+            </h3>
+            <span className="boto-inset rounded-full px-3 py-1 font-mono text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
               Top {position.max_winners} Winner{position.max_winners > 1 ? "s" : ""}
             </span>
           </div>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Valid ranked ballots: <span className="font-mono tabular-nums">{position.valid_ballots}</span> •
-            Abstentions: <span className="font-mono tabular-nums">{position.abstentions}</span>
+          <p className="mt-1.5 text-[13px] text-zinc-500 dark:text-zinc-400">
+            Valid ranked ballots:{" "}
+            <span className="font-mono font-medium text-zinc-700 tabular-nums dark:text-zinc-300">
+              {position.valid_ballots}
+            </span>{" "}
+            • Abstentions:{" "}
+            <span className="font-mono font-medium text-zinc-700 tabular-nums dark:text-zinc-300">
+              {position.abstentions}
+            </span>
           </p>
         </div>
 
         <button
           onClick={onToggleExpand}
-          className="no-print inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+          className="no-print boto-inset inline-flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-200/70 dark:text-zinc-200 dark:hover:bg-white/[0.08]"
         >
           {expanded ? "Hide" : "Show"} 5-Indicator & Comparative Details
           {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -482,52 +490,51 @@ const PositionResultCard: React.FC<{
       </div>
 
       {/* Primary Ranking Table */}
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-6 overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead>
-            <tr className="border-b border-zinc-200 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-              <th className="py-2 pr-3">Rank</th>
-              <th className="py-2 pr-3">Candidate & Team</th>
-              <th className="py-2 pr-3 text-right">BOTO Score</th>
-              <th className="py-2 pr-3 text-right">MSS</th>
-              <th className="py-2 pr-3 text-right">CS</th>
-              <th className="py-2 pr-3 text-right">PSS</th>
-              <th className="py-2 pr-3 text-right">WCS</th>
-              <th className="py-2 text-right">WRI</th>
+            <tr className="border-b border-zinc-200/70 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:border-white/[0.07] dark:text-zinc-400">
+              <th className="py-3 pr-4">Rank</th>
+              <th className="py-3 pr-4">Candidate & Team</th>
+              <th className="py-3 pr-4 text-right">BOTO Score</th>
+              <th className="py-3 pr-4 text-right">MSS</th>
+              <th className="py-3 pr-4 text-right">CS</th>
+              <th className="py-3 pr-4 text-right">PSS</th>
+              <th className="py-3 pr-4 text-right">WCS</th>
+              <th className="py-3 text-right">WRI</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800/80">
+          <tbody className="divide-y divide-zinc-200/60 dark:divide-white/[0.06]">
             {displayCandidates.map((c) => {
               const isWinner = c.boto_rank <= position.max_winners && position.valid_ballots > 0;
               return (
                 <tr
                   key={c.candidate_id}
-                  className={isWinner ? "bg-emerald-50/50 dark:bg-emerald-950/25" : ""}
+                  className={isWinner ? "bg-emerald-500/[0.07] dark:bg-emerald-500/[0.08]" : ""}
                 >
-                  <td className="py-2.5 pr-3 font-mono text-xs font-bold text-zinc-700 tabular-nums dark:text-zinc-300">
+                  <td className="py-3.5 pr-4 font-mono text-xs font-bold text-zinc-700 tabular-nums dark:text-zinc-300">
                     #{c.boto_rank}
                     {isWinner && (
-                      <span className="ml-1.5 rounded border border-emerald-200 bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/70 dark:text-emerald-300">
+                      <span className="ml-2 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
                         WIN
                       </span>
                     )}
                     {c.is_tied && position.valid_ballots > 0 && (
-                      <span className="ml-1.5 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/70 dark:text-amber-300">
+                      <span className="ml-2 rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300">
                         TIED
                       </span>
                     )}
                   </td>
-                  <td className="py-2.5 pr-3">
+                  <td className="py-3.5 pr-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-zinc-950 dark:text-zinc-50">
                         {c.full_name}
                       </span>
                       {c.team ? (
                         <span
-                          className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-800 dark:text-zinc-100"
+                          className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-800 dark:text-zinc-100"
                           style={{
                             backgroundColor: `${c.team.color_hex}22`,
-                            border: `1px solid ${c.team.color_hex}55`,
                           }}
                         >
                           <span
@@ -537,28 +544,28 @@ const PositionResultCard: React.FC<{
                           {c.team.short_code}
                         </span>
                       ) : (
-                        <span className="rounded bg-zinc-100 px-2 py-0.5 font-mono text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400">
+                        <span className="boto-inset rounded-md px-2 py-0.5 font-mono text-[11px] text-zinc-600 dark:text-zinc-400">
                           IND
                         </span>
                       )}
                     </div>
                   </td>
-                  <td className="py-2.5 pr-3 text-right font-mono font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
+                  <td className="py-3.5 pr-4 text-right font-mono font-bold text-zinc-950 tabular-nums dark:text-zinc-50">
                     {c.boto_score.toFixed(4)}
                   </td>
-                  <td className="py-2.5 pr-3 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
+                  <td className="py-3.5 pr-4 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
                     {c.raw_indicators.mss.toFixed(4)}
                   </td>
-                  <td className="py-2.5 pr-3 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
+                  <td className="py-3.5 pr-4 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
                     {c.raw_indicators.cs.toFixed(4)}
                   </td>
-                  <td className="py-2.5 pr-3 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
+                  <td className="py-3.5 pr-4 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
                     {c.raw_indicators.pss.toFixed(4)}
                   </td>
-                  <td className="py-2.5 pr-3 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
+                  <td className="py-3.5 pr-4 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
                     {c.raw_indicators.wcs.toFixed(4)}
                   </td>
-                  <td className="py-2.5 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
+                  <td className="py-3.5 text-right font-mono text-xs text-zinc-600 tabular-nums dark:text-zinc-400">
                     {c.raw_indicators.wri.toFixed(4)}
                   </td>
                 </tr>
@@ -570,44 +577,44 @@ const PositionResultCard: React.FC<{
 
       {/* Expandable 5-Method Comparison, Copeland Pairwise & IRV Trace */}
       {expanded && (
-        <div className="mt-5 space-y-5 border-t border-zinc-200 pt-5 dark:border-zinc-800">
+        <div className="mt-6 space-y-6 border-t border-zinc-200/60 pt-6 dark:border-white/[0.06]">
           <div>
-            <h4 className="mb-2 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <h4 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
               Comparative Electoral Systems Benchmark
             </h4>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full text-left text-sm">
                 <thead>
-                  <tr className="border-b border-zinc-200 text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                    <th className="py-2 pr-3">Candidate</th>
-                    <th className="py-2 pr-3 text-right">Plurality (1st)</th>
-                    <th className="py-2 pr-3 text-right">Borda Count</th>
-                    <th className="py-2 pr-3 text-right">Approval (Top-3)</th>
-                    <th className="py-2 pr-3 text-right">Copeland Wins</th>
-                    <th className="py-2 text-right">IRV Outcome</th>
+                  <tr className="border-b border-zinc-200/70 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:border-white/[0.07] dark:text-zinc-400">
+                    <th className="py-2.5 pr-4">Candidate</th>
+                    <th className="py-2.5 pr-4 text-right">Plurality (1st)</th>
+                    <th className="py-2.5 pr-4 text-right">Borda Count</th>
+                    <th className="py-2.5 pr-4 text-right">Approval (Top-3)</th>
+                    <th className="py-2.5 pr-4 text-right">Copeland Wins</th>
+                    <th className="py-2.5 text-right">IRV Outcome</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-200/70 dark:divide-zinc-800/80">
+                <tbody className="divide-y divide-zinc-200/60 dark:divide-white/[0.06]">
                   {displayCandidates.map((c) => (
                     <tr key={c.candidate_id}>
-                      <td className="py-2 pr-3 font-medium text-zinc-800 dark:text-zinc-200">
+                      <td className="py-3 pr-4 font-medium text-zinc-800 dark:text-zinc-200">
                         {c.full_name}
                       </td>
-                      <td className="py-2 pr-3 text-right font-mono tabular-nums">
+                      <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
                         {c.comparative.plurality_votes}
                       </td>
-                      <td className="py-2 pr-3 text-right font-mono tabular-nums">
+                      <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
                         {c.comparative.borda_score}
                       </td>
-                      <td className="py-2 pr-3 text-right font-mono tabular-nums">
+                      <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
                         {c.comparative.approval_votes}
                       </td>
-                      <td className="py-2 pr-3 text-right font-mono tabular-nums">
+                      <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
                         {c.comparative.copeland_score}
                       </td>
-                      <td className="py-2 text-right">
+                      <td className="py-3 text-right">
                         {c.comparative.is_irv_winner ? (
-                          <span className="rounded border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300">
+                          <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
                             IRV Winner
                           </span>
                         ) : (
@@ -621,22 +628,22 @@ const PositionResultCard: React.FC<{
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             {/* Copeland Head-to-Head Matrix */}
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-900/60">
-              <h4 className="mb-2 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <div className="boto-inset rounded-xl p-5">
+              <h4 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                 Pairwise Copeland Matrix
               </h4>
               {position.pairwise_matrix.length === 0 ? (
-                <p className="text-xs text-zinc-400 dark:text-zinc-500">
+                <p className="text-[13px] text-zinc-400 dark:text-zinc-500">
                   Need at least 2 candidates for pairwise matchups.
                 </p>
               ) : (
-                <div className="space-y-1.5 text-xs">
+                <div className="space-y-2 text-xs">
                   {position.pairwise_matrix.map((m, idx) => (
                     <div
                       key={idx}
-                      className="flex items-center justify-between rounded-lg border border-zinc-200/80 bg-white px-3 py-1.5 dark:border-zinc-800 dark:bg-[#111114]"
+                      className="boto-inset-raised flex items-center justify-between rounded-xl px-3.5 py-2.5"
                     >
                       <span className="font-medium text-zinc-800 dark:text-zinc-200">
                         {candById.get(m.candidate_a_id) ?? "A"} vs{" "}
@@ -652,22 +659,22 @@ const PositionResultCard: React.FC<{
             </div>
 
             {/* IRV Round-by-Round Trace */}
-            <div className="rounded-xl border border-zinc-200 bg-zinc-50/70 p-4 dark:border-zinc-800 dark:bg-zinc-900/60">
-              <h4 className="mb-2 font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+            <div className="boto-inset rounded-xl p-5">
+              <h4 className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
                 IRV Round-by-Round Elimination Trace
               </h4>
               {position.irv_rounds.length === 0 ? (
-                <p className="text-xs text-zinc-400 dark:text-zinc-500">
+                <p className="text-[13px] text-zinc-400 dark:text-zinc-500">
                   No valid ballots cast yet for IRV simulation.
                 </p>
               ) : (
-                <div className="space-y-2 text-xs">
+                <div className="space-y-2.5 text-xs">
                   {position.irv_rounds.map((r) => (
                     <div
                       key={r.round}
-                      className="rounded-lg border border-zinc-200/80 bg-white p-2.5 dark:border-zinc-800 dark:bg-[#111114]"
+                      className="boto-inset-raised rounded-xl p-3.5"
                     >
-                      <div className="mb-1 flex items-center justify-between font-semibold text-zinc-800 dark:text-zinc-200">
+                      <div className="mb-2 flex items-center justify-between font-semibold text-zinc-800 dark:text-zinc-200">
                         <span className="font-mono">Round {r.round}</span>
                         {r.winner_candidate_id ? (
                           <span className="text-emerald-700 dark:text-emerald-400">
@@ -685,7 +692,7 @@ const PositionResultCard: React.FC<{
                           .map((ct) => (
                             <span
                               key={ct.candidate_id}
-                              className="rounded bg-zinc-100 px-2 py-0.5 dark:bg-zinc-800"
+                              className="rounded-md bg-zinc-200/60 px-2 py-0.5 dark:bg-white/[0.07]"
                             >
                               {candById.get(ct.candidate_id)}:{" "}
                               <strong className="font-mono text-zinc-900 tabular-nums dark:text-zinc-100">
@@ -711,13 +718,13 @@ const StatTile: React.FC<{ label: string; value: string; sub: string }> = ({
   value,
   sub,
 }) => (
-  <div className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-[#111114]">
+  <div className="boto-surface rounded-2xl p-6">
     <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-zinc-500 dark:text-zinc-400">
       {label}
     </p>
-    <p className="mt-2 font-mono text-xl font-bold tracking-tight text-zinc-950 tabular-nums dark:text-zinc-50">
+    <p className="mt-3 font-mono text-2xl font-bold tracking-tight text-zinc-950 tabular-nums sm:text-[1.75rem] dark:text-zinc-50">
       {value}
     </p>
-    <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{sub}</p>
+    <p className="mt-1.5 text-[13px] text-zinc-500 dark:text-zinc-400">{sub}</p>
   </div>
 );
