@@ -361,27 +361,69 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 rounded-2xl border border-zinc-200 bg-white p-6 sm:flex-row sm:items-center dark:border-zinc-800 dark:bg-[#111114]">
-        <div>
+      <div className="flex flex-col justify-between gap-5 rounded-2xl border border-zinc-200 bg-white p-6 lg:flex-row lg:items-center dark:border-zinc-800 dark:bg-[#111114]">
+        <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="text-xl font-bold text-zinc-950 dark:text-zinc-50">{election.title}</h2>
+            <h2 className="text-xl font-bold tracking-tight text-zinc-950 sm:text-2xl dark:text-zinc-50">
+              {election.title}
+            </h2>
             <span
-              className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${statusBadgeClasses}`}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider ${statusBadgeClasses}`}
             >
+              {!isDeleted && election.status === "active" && (
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              )}
               {statusBadgeLabel}
             </span>
-            <span className="rounded-md border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+            <span className="inline-flex items-center rounded-md border border-zinc-200/90 bg-zinc-50 px-2 py-0.5 font-mono text-[11px] text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400">
               ID: {election.id}
             </span>
+            <span aria-hidden="true" className="hidden text-zinc-300 sm:inline dark:text-zinc-700">
+              •
+            </span>
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-600 sm:text-xs dark:text-zinc-400">
+              <Clock className="h-3.5 w-3.5 shrink-0 text-zinc-400 dark:text-zinc-500" />
+              <span>
+                Window: {new Date(election.starts_at).toLocaleString()} →{" "}
+                {new Date(election.ends_at).toLocaleString()}
+              </span>
+            </span>
           </div>
-          <p className="mt-1.5 text-xs text-zinc-500 sm:text-sm dark:text-zinc-400">
-            Window: {new Date(election.starts_at).toLocaleString()} →{" "}
-            {new Date(election.ends_at).toLocaleString()}
-          </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {!isDeleted && (
+        {!isDeleted && (
+          <div className="flex flex-wrap items-center gap-2.5 border-t border-zinc-200/70 pt-4 lg:shrink-0 lg:justify-end lg:border-t-0 lg:pt-0 dark:border-zinc-800/80">
+            {election.status === "draft" && (
+              <button
+                type="button"
+                disabled={!canActivate || updatingStatus}
+                onClick={() => changeElectionStatus("active")}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-45 sm:text-sm dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
+              >
+                <Play className="h-4 w-4" /> Open Polls
+              </button>
+            )}
+
+            {election.status === "active" && (
+              <button
+                type="button"
+                disabled={updatingStatus}
+                onClick={() => changeElectionStatus("closed")}
+                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white transition hover:bg-amber-700 disabled:opacity-45 sm:text-sm dark:bg-amber-500 dark:text-zinc-950 dark:hover:bg-amber-400"
+              >
+                <Square className="h-4 w-4" /> Close Polls & Unlock Results
+              </button>
+            )}
+
+            {(election.status === "draft" || election.status === "active") && (
+              <span
+                aria-hidden="true"
+                className="hidden h-6 w-px bg-zinc-200 sm:block dark:bg-zinc-800"
+              />
+            )}
+
             <button
               type="button"
               disabled={isActiveOpen || updatingStatus}
@@ -396,32 +438,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
                 setDeleteError(null);
                 setShowDeleteModal(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-45 sm:text-sm dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-300 dark:hover:bg-red-950/70"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-zinc-200 bg-transparent px-3.5 text-xs font-medium text-zinc-600 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-zinc-200 disabled:hover:bg-transparent disabled:hover:text-zinc-600 sm:text-sm dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-red-500/40 dark:hover:bg-red-950/40 dark:hover:text-red-300 dark:disabled:hover:border-zinc-800 dark:disabled:hover:bg-transparent dark:disabled:hover:text-zinc-400"
             >
               <Trash2 className="h-4 w-4" /> Delete Election
             </button>
-          )}
-
-          {!isDeleted && election.status === "draft" && (
-            <button
-              disabled={!canActivate || updatingStatus}
-              onClick={() => changeElectionStatus("active")}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-45 sm:text-sm dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
-            >
-              <Play className="h-4 w-4" /> Open Polls
-            </button>
-          )}
-
-          {!isDeleted && election.status === "active" && (
-            <button
-              disabled={updatingStatus}
-              onClick={() => changeElectionStatus("closed")}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-45 sm:text-sm"
-            >
-              <Square className="h-4 w-4" /> Close Polls & Unlock Results
-            </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       {feedback && (

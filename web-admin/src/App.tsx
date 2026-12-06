@@ -24,6 +24,7 @@ import {
   Moon,
   Mail,
   Archive,
+  ChevronDown,
   X,
 } from "lucide-react";
 import {
@@ -641,69 +642,120 @@ export function App() {
     <div className="min-h-screen bg-[#FAFAFA] text-zinc-950 dark:bg-[#09090B] dark:text-zinc-50">
       {/* Floating Pill Header — unified with Android BOTO minimalist chrome */}
       <header className="no-print sticky top-3 z-30 mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="rounded-2xl border border-zinc-200/90 bg-white/92 shadow-xs backdrop-blur-md dark:border-zinc-800 dark:bg-[#111114]/92">
+        <div className="overflow-hidden rounded-2xl border border-zinc-200/90 bg-white/95 shadow-xs backdrop-blur-md dark:border-zinc-800 dark:bg-[#111114]/95">
+          {/* Tier 1: Global Brand, Sync Status, Account Identity & System Utilities */}
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <img
                 src="/icon-192x192.png"
                 alt="BOTO"
-                className="h-9 w-9 rounded-xl border border-zinc-200/80 dark:border-zinc-800"
+                className="h-9 w-9 shrink-0 rounded-xl border border-zinc-200/80 dark:border-zinc-800"
               />
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-sm font-bold tracking-tight text-zinc-950 sm:text-base dark:text-zinc-50">
-                    BOTO Admin
-                  </h1>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300">
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    {lastSyncedAt
-                      ? `Synced ${lastSyncedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
-                      : "Connected"}
-                  </span>
-                  {user.email && (
-                    <span
-                      className="inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[10px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400"
-                      aria-label="Signed-in administrator email"
-                    >
-                      <Mail className="h-2.5 w-2.5 text-zinc-400 dark:text-zinc-500" />
-                      {maskEmail(user.email)}
-                    </span>
-                  )}
-                </div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-bold tracking-tight text-zinc-950 sm:text-base dark:text-zinc-50">
+                  BOTO Admin
+                </h1>
+                <p className="truncate font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-500 dark:text-zinc-400">
                   Firebase Election Governance
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {(comboboxElections.length > 0 || isViewingHistoryElection) && (
-                <select
-                  value={selectedElectionId}
-                  onChange={(e) => {
-                    setSelectedElectionId(e.target.value);
-                    setClosedNotice(null);
-                  }}
-                  aria-label="Select election"
-                  className="max-w-[230px] rounded-full border border-zinc-300 bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-800 transition focus:border-zinc-900 focus:outline-none sm:text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300"
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  {lastSyncedAt
+                    ? `Synced ${lastSyncedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                    : "Connected"}
+                </span>
+                {user.email && (
+                  <span
+                    className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 font-mono text-[10px] font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400"
+                    aria-label="Signed-in administrator email"
+                  >
+                    <Mail className="h-3 w-3 text-zinc-400 dark:text-zinc-500" />
+                    {maskEmail(user.email)}
+                  </span>
+                )}
+              </div>
+
+              <span
+                aria-hidden="true"
+                className="hidden h-5 w-px bg-zinc-200 sm:block dark:bg-zinc-800"
+              />
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleTheme}
+                  title={isDark ? "Switch to Chalk light mode" : "Switch to Obsidian dark mode"}
+                  aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 >
-                  {isViewingHistoryElection && currentElection && (
-                    <option value={currentElection.id}>
-                      {currentElection.title} ({currentHistoryLabel} — History)
-                    </option>
-                  )}
-                  {comboboxElections.map((el) => (
-                    <option key={el.id} value={el.id}>
-                      {el.title} ({el.status})
-                    </option>
-                  ))}
-                </select>
+                  {isDark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleRefreshAll}
+                  disabled={loadingData}
+                  title="Refresh data"
+                  aria-label="Refresh data"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${loadingData ? "animate-spin" : ""}`} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  title="Sign Out"
+                  aria-label="Sign Out"
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Tier 2: Election Context Switcher Bar (Left) & Isolated Destructive Action (Right) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/80 bg-zinc-50/70 px-4 py-2.5 sm:px-5 dark:border-zinc-800/80 dark:bg-zinc-950/40">
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              {(comboboxElections.length > 0 || isViewingHistoryElection) && (
+                <div className="relative min-w-[240px] flex-1 sm:flex-initial sm:min-w-[310px] sm:max-w-[440px]">
+                  <select
+                    value={selectedElectionId}
+                    onChange={(e) => {
+                      setSelectedElectionId(e.target.value);
+                      setClosedNotice(null);
+                    }}
+                    aria-label="Select election"
+                    className="h-9 w-full appearance-none rounded-xl border border-zinc-300 bg-white pl-3.5 pr-9 text-xs font-semibold text-zinc-900 transition focus:border-zinc-900 focus:outline-none sm:text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300"
+                  >
+                    {isViewingHistoryElection && currentElection && (
+                      <option value={currentElection.id}>
+                        {currentElection.title} ({currentHistoryLabel} — History)
+                      </option>
+                    )}
+                    {comboboxElections.map((el) => (
+                      <option key={el.id} value={el.id}>
+                        {el.title} ({el.status})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500 dark:text-zinc-400"
+                  />
+                </div>
               )}
 
               <button
                 type="button"
                 onClick={() => setShowHistoryModal(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 sm:text-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3.5 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-100 sm:text-sm dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 <History className="h-3.5 w-3.5 text-zinc-500 dark:text-zinc-400" />
                 <span>History</span>
@@ -715,56 +767,33 @@ export function App() {
               </button>
 
               <button
+                type="button"
                 onClick={() => setShowCreateModal(true)}
-                className="boto-btn-primary inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold sm:text-sm"
+                className="boto-btn-primary inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-semibold sm:text-sm"
               >
                 <Plus className="h-4 w-4" /> New Election
               </button>
+            </div>
 
-              <button
-                type="button"
-                onClick={toggleTheme}
-                title={isDark ? "Switch to Chalk light mode" : "Switch to Obsidian dark mode"}
-                aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-              >
-                {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </button>
-
-              <button
-                onClick={handleRefreshAll}
-                disabled={loadingData}
-                title="Refresh data"
-                aria-label="Refresh data"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 disabled:opacity-50 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-              >
-                <RefreshCw className={`h-4 w-4 ${loadingData ? "animate-spin" : ""}`} />
-              </button>
-
+            <div className="flex items-center sm:border-l sm:border-zinc-200/80 sm:pl-3 dark:sm:border-zinc-800">
               <button
                 type="button"
                 onClick={() => setShowResetModal(true)}
                 title="Reset All Election Data"
                 aria-label="Reset All Election Data"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-red-200 bg-red-50/70 px-3 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-950/35 dark:text-red-300 dark:hover:bg-red-950/70"
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-zinc-200/90 bg-transparent px-3 text-xs font-medium text-zinc-500 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:border-red-500/40 dark:hover:bg-red-950/40 dark:hover:text-red-300"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Reset Data</span>
-              </button>
-
-              <button
-                onClick={handleSignOut}
-                title="Sign Out"
-                aria-label="Sign Out"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-200 bg-zinc-50 text-zinc-600 transition hover:bg-zinc-100 hover:text-zinc-950 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
-              >
-                <LogOut className="h-4 w-4" />
+                <span>Reset Data</span>
               </button>
             </div>
           </div>
 
-          {/* Segmented Pill Navigation Row */}
-          <div className="flex items-center gap-1 overflow-x-auto border-t border-zinc-200/80 px-3 py-2 dark:border-zinc-800/80">
+          {/* Tier 3: Primary Navigation Tabs */}
+          <nav
+            aria-label="Election sections"
+            className="flex items-center gap-1 overflow-x-auto border-t border-zinc-200/80 px-3 py-2 sm:flex-wrap sm:gap-1.5 sm:overflow-visible sm:px-4 dark:border-zinc-800/80"
+          >
             {(
               [
                 ["overview", "Overview", LayoutDashboard],
@@ -790,15 +819,17 @@ export function App() {
               return (
                 <button
                   key={id}
+                  type="button"
                   onClick={() => setActiveTab(id)}
+                  aria-current={active ? "page" : undefined}
                   className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition sm:text-sm ${
                     active
-                      ? "boto-pill-active"
+                      ? "boto-pill-active shadow-2xs"
                       : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950 dark:text-zinc-400 dark:hover:bg-zinc-800/70 dark:hover:text-zinc-100"
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
-                  {label}
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
                   {isLockedTab && (
                     <span
                       className={`inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${
@@ -813,7 +844,7 @@ export function App() {
                 </button>
               );
             })}
-          </div>
+          </nav>
         </div>
       </header>
 
