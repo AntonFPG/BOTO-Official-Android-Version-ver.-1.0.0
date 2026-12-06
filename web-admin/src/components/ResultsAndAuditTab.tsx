@@ -107,7 +107,7 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
     <div className="space-y-8">
       {/* Section Switcher + Export Controls */}
       <div className="no-print flex flex-wrap items-center justify-between gap-4">
-        <div className="boto-surface inline-flex gap-1.5 rounded-2xl p-1.5">
+        <div className="boto-surface inline-flex flex-wrap gap-1.5 rounded-2xl p-1.5">
           <button
             onClick={() => setSection("results")}
             className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-medium transition ${
@@ -361,7 +361,7 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
               </p>
             </div>
 
-            <div className="boto-inset flex rounded-xl p-1">
+            <div className="boto-inset flex flex-wrap gap-1 rounded-xl p-1">
               {(
                 [
                   ["all", "All Events"],

@@ -163,7 +163,7 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-election-title"
@@ -173,10 +173,10 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
         }
       }}
     >
-      <div className="boto-surface w-full max-w-xl overflow-hidden rounded-2xl shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
+      <div className="boto-surface flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl shadow-2xl">
+        <div className="flex items-center justify-between border-b border-zinc-200/60 px-5 py-4 sm:px-7 sm:py-5 dark:border-white/[0.06]">
           <div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <h2
                 id="create-election-title"
                 className="text-lg font-semibold tracking-tight text-zinc-950 dark:text-zinc-50"
@@ -200,7 +200,7 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5 p-7">
+        <form onSubmit={handleSubmit} className="space-y-5 overflow-y-auto p-5 sm:p-7">
           {error && (
             <div className="rounded-xl bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:bg-red-500/15 dark:text-red-300">
               {error}

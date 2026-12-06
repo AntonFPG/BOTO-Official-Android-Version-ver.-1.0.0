@@ -374,7 +374,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                 value={election.id}
                 onChange={(e) => onSelectElection(e.target.value)}
                 aria-label="Filter device locks by election"
-                className="h-10 rounded-xl border border-zinc-300/90 bg-white px-3.5 text-sm font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
+                className="h-10 w-full max-w-full rounded-xl border border-zinc-300/90 bg-white px-3.5 text-sm font-medium text-zinc-800 focus:border-zinc-900 focus:outline-none sm:w-auto sm:max-w-xs dark:border-white/[0.11] dark:focus:border-zinc-300"
               >
                 {elections.map((el) => (
                   <option key={el.id} value={el.id}>
@@ -384,14 +384,14 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
               </select>
             )}
 
-            <div className="relative min-w-[240px] flex-1 sm:flex-initial">
+            <div className="relative w-full sm:w-72">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search voter key, email, UID, group..."
-                className="h-10 w-full rounded-xl border border-zinc-300/90 pl-10 pr-3.5 text-sm focus:border-zinc-900 focus:outline-none sm:w-72 dark:border-white/[0.11] dark:focus:border-zinc-300"
+                className="h-10 w-full rounded-xl border border-zinc-300/90 pl-10 pr-3.5 text-sm focus:border-zinc-900 focus:outline-none dark:border-white/[0.11] dark:focus:border-zinc-300"
               />
             </div>
           </div>
@@ -526,7 +526,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
 
       {selectedRow && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs sm:p-5"
           role="dialog"
           aria-modal="true"
           aria-labelledby="remove-lock-title"
@@ -534,8 +534,8 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
             if (e.target === e.currentTarget) closeConfirmModal();
           }}
         >
-          <div className="boto-surface w-full max-w-md overflow-hidden rounded-2xl shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
+          <div className="boto-surface flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200/60 px-5 py-4 sm:px-7 sm:py-5 dark:border-white/[0.06]">
               <div className="flex items-center gap-3.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/12 text-red-600 dark:text-red-400">
                   <Unlock className="h-5 w-5" />
@@ -563,7 +563,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleConfirmReset} className="space-y-5 p-7">
+            <form onSubmit={handleConfirmReset} className="space-y-5 overflow-y-auto p-5 sm:p-7">
               <div className="rounded-xl bg-amber-500/10 px-4 py-3.5 text-[13px] leading-relaxed text-amber-900 dark:bg-amber-500/12 dark:text-amber-200">
                 <strong>Important:</strong> Ballot and voted status stay intact. Only the device binding is removed.
               </div>
@@ -657,7 +657,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
 
       {showClearAllModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs sm:p-5"
           role="dialog"
           aria-modal="true"
           aria-labelledby="clear-all-locks-title"
@@ -667,8 +667,8 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
             }
           }}
         >
-          <div className="boto-surface w-full max-w-md overflow-hidden rounded-2xl shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
+          <div className="boto-surface flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200/60 px-5 py-4 sm:px-7 sm:py-5 dark:border-white/[0.06]">
               <div className="flex items-center gap-3.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/12 text-red-600 dark:text-red-400">
                   <Trash2 className="h-5 w-5" />
@@ -698,7 +698,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleConfirmClearAll} className="space-y-5 p-7">
+            <form onSubmit={handleConfirmClearAll} className="space-y-5 overflow-y-auto p-5 sm:p-7">
               <div className="rounded-xl bg-amber-500/10 px-4 py-3.5 text-[13px] leading-relaxed text-amber-900 dark:bg-amber-500/12 dark:text-amber-200">
                 <strong>Warning:</strong> This will remove all device locks ({lockedCount}) in{" "}
                 <span className="font-semibold">{election.title}</span>. All voted voters will be able to sign in on replacement devices. Their recorded ballots, rankings, and receipts remain completely intact.

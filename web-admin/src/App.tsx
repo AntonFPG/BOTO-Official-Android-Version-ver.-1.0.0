@@ -641,10 +641,10 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-zinc-950 dark:bg-[#09090B] dark:text-zinc-50">
       {/* Floating Pill Header — unified with Android BOTO minimalist chrome */}
-      <header className="no-print sticky top-4 z-30 mx-auto max-w-7xl px-5 sm:px-8">
+      <header className="no-print z-30 mx-auto max-w-7xl px-4 pt-3 sm:sticky sm:top-4 sm:px-8 sm:pt-0">
         <div className="boto-surface overflow-hidden rounded-2xl bg-white/95 backdrop-blur-md dark:bg-[#111114]/95">
           {/* Tier 1: Global Brand, Sync Status, Account Identity & System Utilities */}
-          <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-3.5 px-4 py-3.5 sm:gap-4 sm:px-6 sm:py-4">
             <div className="flex min-w-0 items-center gap-3.5">
               <img
                 src="/icon-192x192.png"
@@ -721,10 +721,10 @@ export function App() {
           </div>
 
           {/* Tier 2: Election Context Switcher Bar (Left) & Isolated Destructive Action (Right) */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/60 bg-zinc-50/70 px-5 py-3 sm:px-6 dark:border-white/[0.06] dark:bg-white/[0.02]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/60 bg-zinc-50/70 px-4 py-3 sm:px-6 dark:border-white/[0.06] dark:bg-white/[0.02]">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
               {(comboboxElections.length > 0 || isViewingHistoryElection) && (
-                <div className="relative min-w-[260px] flex-1 sm:flex-initial sm:min-w-[330px] sm:max-w-[460px]">
+                <div className="relative w-full sm:w-auto sm:min-w-[330px] sm:max-w-[460px]">
                   <select
                     value={selectedElectionId}
                     onChange={(e) => {
@@ -848,7 +848,7 @@ export function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-5 pb-16 pt-8 sm:px-8">
+      <main className="mx-auto max-w-7xl px-4 pb-16 pt-6 sm:px-8 sm:pt-8">
         {closedNotice && (
           <div
             role="status"

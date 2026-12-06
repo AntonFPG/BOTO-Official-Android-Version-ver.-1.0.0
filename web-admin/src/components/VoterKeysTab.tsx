@@ -570,7 +570,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                   <p className="mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">
                     {item.label_or_group}
                   </p>
-                  <p className="mt-2 font-mono text-sm font-bold text-zinc-950 tabular-nums dark:text-zinc-50 print:text-zinc-950">
+                  <p className="mt-2 break-all font-mono text-sm font-bold text-zinc-950 tabular-nums dark:text-zinc-50 print:text-zinc-950">
                     {item.plaintext_key}
                   </p>
                   {item.expires_at && (
@@ -751,7 +751,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
       {/* Accessible Revoke Confirmation Modal (replaces native window.prompt) */}
       {revokeTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs sm:p-5"
           role="dialog"
           aria-modal="true"
           aria-labelledby="revoke-key-title"
@@ -761,8 +761,8 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
             }
           }}
         >
-          <div className="boto-surface w-full max-w-md overflow-hidden rounded-2xl shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
+          <div className="boto-surface flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200/60 px-5 py-4 sm:px-7 sm:py-5 dark:border-white/[0.06]">
               <div className="flex items-center gap-3.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/12 text-red-600 dark:text-red-400">
                   <Ban className="h-5 w-5" />
@@ -792,7 +792,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleConfirmRevoke} className="space-y-5 p-7">
+            <form onSubmit={handleConfirmRevoke} className="space-y-5 overflow-y-auto p-5 sm:p-7">
               <p className="text-[13px] leading-relaxed text-zinc-600 dark:text-zinc-400">
                 Revoking this QR pass immediately prevents it from being scanned or used to cast a ballot. This action is permanent and logged in the election audit trail.
               </p>

@@ -377,7 +377,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[13px] text-zinc-500 dark:text-zinc-400">
-            <span className="boto-inset inline-flex items-center rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
+            <span className="boto-inset inline-flex max-w-full items-center truncate rounded-lg px-2.5 py-1 font-mono text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
               ID: {election.id}
             </span>
             <span aria-hidden="true" className="hidden text-zinc-300 sm:inline dark:text-zinc-700">
@@ -572,7 +572,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             {checklistItems.map((item) => (
               <div
                 key={item.label}
-                className="boto-inset flex items-center justify-between gap-4 rounded-xl px-4 py-3.5"
+                className="boto-inset flex flex-col items-start justify-between gap-2.5 rounded-xl px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4"
               >
                 <div className="flex items-center gap-3">
                   {item.done ? (
@@ -642,7 +642,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
 
       {showDeleteModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-5 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs sm:p-5"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-election-title"
@@ -652,8 +652,8 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             }
           }}
         >
-          <div className="boto-surface w-full max-w-lg overflow-hidden rounded-2xl shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-200/60 px-7 py-5 dark:border-white/[0.06]">
+          <div className="boto-surface flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-200/60 px-5 py-4 sm:px-7 sm:py-5 dark:border-white/[0.06]">
               <div className="flex items-center gap-3.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-500/12 text-red-600 dark:text-red-400">
                   <Trash2 className="h-5 w-5" />
@@ -683,7 +683,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleConfirmDelete} className="space-y-5 p-7">
+            <form onSubmit={handleConfirmDelete} className="space-y-5 overflow-y-auto p-5 sm:p-7">
               <div className="rounded-xl bg-red-500/10 px-4 py-3.5 text-[13px] leading-relaxed text-red-900 dark:bg-red-500/12 dark:text-red-200">
                 <strong>Warning — This cannot be undone:</strong>{" "}
                 <span className="font-semibold">{election.title}</span> will be soft-deleted, removed from the active election selector, hidden from voters, and preserved only as a read-only <strong>Deleted</strong> entry in Election History.
