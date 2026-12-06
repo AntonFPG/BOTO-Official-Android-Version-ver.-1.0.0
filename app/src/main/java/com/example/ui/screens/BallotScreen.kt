@@ -58,6 +58,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -77,12 +79,16 @@ import com.example.ui.components.BotoPrimaryButton
 import com.example.ui.components.BotoSecondaryButton
 import com.example.ui.components.BotoStatusPill
 import com.example.ui.components.BotoTonalIconButton
+import com.example.ui.components.CompactReviewRankBadge
 import com.example.ui.components.CountdownChip
+import com.example.ui.components.RankChoiceChip
+import com.example.ui.components.RankMedallionBadge
+import com.example.ui.components.RankPreferenceBar
+import com.example.ui.components.RankingOrderTracker
 import com.example.ui.components.TeamBadge
+import com.example.ui.components.rankTierStyle
 import com.example.ui.theme.BotoDimens
 import com.example.ui.theme.BotoSpacing
-import com.example.ui.theme.MonoFontFamily
-import com.example.ui.theme.TABULAR_NUMERALS
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -223,12 +229,37 @@ fun BallotScreen(
                     }
                 }
 
+                item(key = "ranking_tracker_${currentPosition.id}") {
+                    AnimatedVisibility(
+                        visible = !draft.isAbstain && currentPosition.candidates.isNotEmpty()
+                    ) {
+                        RankingOrderTracker(
+                            candidates = currentPosition.candidates,
+                            rankedCandidateIds = draft.rankedCandidateIds,
+                            onRemoveRankedCandidate = { candidateId ->
+                                onToggleCandidateRank(currentPosition.id, candidateId)
+                            }
+                        )
+                    }
+                }
+
+                val nextRankHint = if (
+                    !draft.isAbstain &&
+                    draft.rankedCandidateIds.size < currentPosition.candidates.size
+                ) {
+                    draft.rankedCandidateIds.size + 1
+                } else {
+                    null
+                }
+
                 items(currentPosition.candidates, key = { it.id }) { candidate ->
                     val rankIndex = draft.rankedCandidateIds.indexOf(candidate.id)
                     val rankNumber = if (rankIndex >= 0) rankIndex + 1 else null
                     CandidateRankCard(
                         candidate = candidate,
                         rankNumber = rankNumber,
+                        nextRankHint = nextRankHint,
+                        totalCandidates = currentPosition.candidates.size,
                         isDimmed = draft.isAbstain,
                         onClick = { onToggleCandidateRank(currentPosition.id, candidate.id) }
                     )
@@ -351,28 +382,44 @@ fun BallotScreen(
 private fun CandidateRankCard(
     candidate: CandidateInfo,
     rankNumber: Int?,
+    nextRankHint: Int?,
+    totalCandidates: Int,
     isDimmed: Boolean,
     onClick: () -> Unit
 ) {
     val isRanked = rankNumber != null
+    val activeTier = rankNumber?.let { rankTierStyle(it) }
+
     val borderColor by animateColorAsState(
-        targetValue = if (isRanked) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
+        targetValue = when {
+            activeTier != null && !isDimmed -> activeTier.accent.copy(alpha = 0.85f)
+            else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.85f)
         },
         animationSpec = spring(),
         label = "candidateBorder"
     )
-    val cardColor by animateColorAsState(
-        targetValue = if (isRanked) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
-        } else {
-            MaterialTheme.colorScheme.surface
+    val railColor by animateColorAsState(
+        targetValue = when {
+            activeTier != null && !isDimmed -> activeTier.accent
+            else -> Color.Transparent
         },
         animationSpec = spring(),
-        label = "candidateSurface"
+        label = "candidateRail"
     )
+    val tintStartColor by animateColorAsState(
+        targetValue = when {
+            activeTier != null && !isDimmed -> activeTier.surfaceTint.copy(alpha = 0.72f)
+            isDimmed -> MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
+            else -> MaterialTheme.colorScheme.surface
+        },
+        animationSpec = spring(),
+        label = "candidateTintStart"
+    )
+    val baseSurfaceColor = if (isDimmed) {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
 
     Surface(
         modifier = Modifier
@@ -382,76 +429,89 @@ private fun CandidateRankCard(
             .clickable(onClick = onClick)
             .testTag("candidate_card_${candidate.id}"),
         shape = MaterialTheme.shapes.medium,
-        color = if (isDimmed) MaterialTheme.colorScheme.surface.copy(alpha = 0.45f) else cardColor,
+        color = baseSurfaceColor,
         border = BorderStroke(
-            if (isRanked) BotoDimens.BorderSelected else BotoDimens.BorderThin,
+            if (isRanked && !isDimmed) 1.75.dp else BotoDimens.BorderThin,
             borderColor
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = BotoSpacing.Medium, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Precision Ordinal Pill
-            Surface(
-                modifier = Modifier.size(BotoDimens.RankPillSize),
-                shape = CircleShape,
-                color = if (isRanked) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
-                },
-                border = if (isRanked) {
-                    null
-                } else {
-                    BorderStroke(
-                        BotoDimens.BorderThin,
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                .height(IntrinsicSize.Min)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(tintStartColor, baseSurfaceColor)
                     )
-                }
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (rankNumber != null) ordinalLabel(rankNumber) else "—",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = MonoFontFamily,
-                            fontFeatureSettings = TABULAR_NUMERALS
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = if (isRanked) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text(
-                    text = candidate.fullName,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (isDimmed) {
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
                 )
-                TeamBadge(team = candidate.team)
-                if (candidate.platformSummary.isNotBlank()) {
-                    Text(
-                        text = candidate.platformSummary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+        ) {
+            // Left vertical rank accent bar for instant scanability
+            Box(
+                modifier = Modifier
+                    .width(if (isRanked && !isDimmed) 5.dp else 0.dp)
+                    .fillMaxHeight()
+                    .background(railColor)
+            )
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                RankMedallionBadge(
+                    rankNumber = if (isDimmed) null else rankNumber,
+                    nextRankHint = nextRankHint,
+                    isDimmed = isDimmed
+                )
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = candidate.fullName,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (isRanked && !isDimmed) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isDimmed) {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (rankNumber != null && !isDimmed) {
+                            RankChoiceChip(rank = rankNumber)
+                        }
+                    }
+
+                    TeamBadge(team = candidate.team)
+
+                    if (candidate.platformSummary.isNotBlank()) {
+                        Text(
+                            text = candidate.platformSummary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    AnimatedVisibility(visible = rankNumber != null && !isDimmed) {
+                        if (rankNumber != null) {
+                            RankPreferenceBar(
+                                rank = rankNumber,
+                                totalCandidates = totalCandidates,
+                                modifier = Modifier.padding(top = 2.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -631,18 +691,11 @@ private fun BallotReviewContent(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Text(
-                                            text = ordinalLabel(idx + 1),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = MonoFontFamily,
-                                                fontFeatureSettings = TABULAR_NUMERALS
-                                            ),
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontWeight = FontWeight.Bold
-                                        )
+                                        CompactReviewRankBadge(rank = idx + 1)
                                         Text(
                                             text = cand.fullName,
                                             style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Normal,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.weight(1f)
                                         )
@@ -692,12 +745,4 @@ private fun BallotReviewContent(
         }
         Spacer(modifier = Modifier.height(BotoSpacing.Small))
     }
-}
-
-private fun ordinalLabel(rank: Int): String = when {
-    rank % 100 in 11..13 -> "${rank}th"
-    rank % 10 == 1 -> "${rank}st"
-    rank % 10 == 2 -> "${rank}nd"
-    rank % 10 == 3 -> "${rank}rd"
-    else -> "${rank}th"
 }

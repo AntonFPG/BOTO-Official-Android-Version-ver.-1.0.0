@@ -37,6 +37,14 @@
     <string name="ballot_no_positions">No ballot positions configured yet.</string>
     <string name="ballot_casting">Recording ballot…</string>
     <string name="ballot_abstained_label">Abstained</string>
+    <string name="ballot_ranking_order_title">Your Ranking Order</string>
+    <string name="ballot_ranking_progress">%1$d of %2$d ranked</string>
+    <string name="ballot_ranking_all_done">All Ranked</string>
+    <string name="ballot_ranking_next_pick">Next tap: %1$s</string>
+    <string name="ballot_choice_badge">%1$s CHOICE</string>
+    <string name="ballot_tap_for_rank">Tap for %1$s</string>
+    <string name="ballot_slot_open">Open</string>
+    <string name="ballot_remove_rank_cd">Remove %1$s from %2$s choice</string>
 
     <!-- Screen 3: Receipt & Time-Gated Results -->
     <string name="results_locked_title">Ballot Recorded</string>
