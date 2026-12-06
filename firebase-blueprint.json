@@ -70,6 +70,23 @@
           "type": "number",
           "description": "BOTO Weighted Representation Index weight."
         },
+        "resultsWindowMinutes": {
+          "type": "integer",
+          "description": "Minutes after poll close during which device results holds remain active."
+        },
+        "deletedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when closed/draft election was soft-deleted."
+        },
+        "deletedBy": {
+          "type": "string",
+          "description": "Admin UID who soft-deleted the election."
+        },
+        "deleteReason": {
+          "type": "string",
+          "description": "Audit reason for soft-deleting the election."
+        },
         "createdBy": {
           "type": "string",
           "description": "Firebase Auth UID of the administrator who created the election."
@@ -335,6 +352,15 @@
           "type": "string",
           "description": "Optional admin revocation reason."
         },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional per-QR expiration timestamp (clamped to election.endsAt). Enforced for unscanned keys; already-scanned keys stay valid until election close."
+        },
+        "ttlSeconds": {
+          "type": "integer",
+          "description": "Optional configured QR lifetime in seconds (60..604800) when a custom/preset timer is selected."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -388,6 +414,11 @@
         "bindingResetBy": {
           "type": "string",
           "description": "Administrator UID who reset the device lock."
+        },
+        "resultsEndedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp when voter ended their results view early."
         },
         "createdAt": {
           "type": "string",

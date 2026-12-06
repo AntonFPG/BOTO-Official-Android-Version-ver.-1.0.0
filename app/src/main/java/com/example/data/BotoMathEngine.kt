@@ -51,17 +51,25 @@ object BotoMathEngine {
         weights: BotoWeights = BotoWeights()
     ): List<CandidateResult> {
         val m = candidates.size
-        val n = rankedBallots.size
         if (m == 0) return emptyList()
 
         val ids = candidates.map { it.id }
+        val validIdSet = ids.toHashSet()
+
+        // Defensively sanitize ballots: deduplicate candidate IDs and ignore unknown IDs
+        val sanitizedBallots = rankedBallots.mapNotNull { ballot ->
+            val cleaned = ballot.filter { it in validIdSet }.distinct()
+            cleaned.takeIf { it.isNotEmpty() }
+        }
+        val n = sanitizedBallots.size
+
         val firstVotes = IntArray(m)
         val bordaScores = IntArray(m)
         val approvalScores = IntArray(m)
         val rankSum = IntArray(m)
         val topK = min(3, m)
 
-        for (ballot in rankedBallots) {
+        for (ballot in sanitizedBallots) {
             for (idx in 0 until m) {
                 val pos = ballot.indexOf(ids[idx])
                 val rank = if (pos >= 0) pos + 1 else m
@@ -88,7 +96,7 @@ object BotoMathEngine {
             for (j in i + 1 until m) {
                 var iBeatsJ = 0
                 var jBeatsI = 0
-                for (ballot in rankedBallots) {
+                for (ballot in sanitizedBallots) {
                     val posI = ballot.indexOf(ids[i])
                     val posJ = ballot.indexOf(ids[j])
                     when {
@@ -113,7 +121,7 @@ object BotoMathEngine {
             for (round in 0 until m) {
                 val roundCounts = IntArray(m)
                 var activeTotal = 0
-                for (ballot in rankedBallots) {
+                for (ballot in sanitizedBallots) {
                     for (cid in ballot) {
                         val idx = ids.indexOf(cid)
                         if (idx >= 0 && active[idx]) {
@@ -132,7 +140,13 @@ object BotoMathEngine {
                     if (activeTotal > 0 && roundCounts[i] > activeTotal / 2.0) {
                         winnerIdx = i
                     }
-                    if (roundCounts[i] < minVotes) {
+                    val isLowerElim = roundCounts[i] < minVotes || (
+                        roundCounts[i] == minVotes &&
+                            elimIdx >= 0 &&
+                            (firstVotes[i] < firstVotes[elimIdx] ||
+                                (firstVotes[i] == firstVotes[elimIdx] && bordaScores[i] < bordaScores[elimIdx]))
+                    )
+                    if (isLowerElim) {
                         minVotes = roundCounts[i]
                         elimIdx = i
                     }
@@ -190,6 +204,7 @@ object BotoMathEngine {
                 ),
                 botoScore = round4(score),
                 botoRank = 1,
+                isTied = false,
                 comparative = ComparativeMetrics(
                     pluralityVotes = firstVotes[i],
                     bordaScore = bordaScores[i].toDouble(),
@@ -205,9 +220,25 @@ object BotoMathEngine {
                 .thenByDescending { it.rawIndicators.mss }
                 .thenByDescending { it.rawIndicators.pss }
                 .thenByDescending { it.comparative.copelandScore }
-        )
+        ).toMutableList()
 
-        return sorted.mapIndexed { idx, row -> row.copy(botoRank = idx + 1) }
+        fun isExactTie(a: CandidateResult, b: CandidateResult): Boolean =
+            a.botoScore == b.botoScore &&
+                a.rawIndicators.mss == b.rawIndicators.mss &&
+                a.rawIndicators.pss == b.rawIndicators.pss &&
+                a.comparative.copelandScore == b.comparative.copelandScore
+
+        for (idx in sorted.indices) {
+            if (idx > 0 && isExactTie(sorted[idx - 1], sorted[idx])) {
+                val sharedRank = sorted[idx - 1].botoRank
+                sorted[idx - 1] = sorted[idx - 1].copy(isTied = true)
+                sorted[idx] = sorted[idx].copy(botoRank = sharedRank, isTied = true)
+            } else {
+                sorted[idx] = sorted[idx].copy(botoRank = idx + 1)
+            }
+        }
+
+        return sorted
     }
 
     fun computeTeamStandings(

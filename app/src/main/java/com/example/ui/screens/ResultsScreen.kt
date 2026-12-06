@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -47,8 +48,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,9 +59,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -86,6 +91,7 @@ import com.example.ui.theme.BotoSpacing
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.TABULAR_NUMERALS
 import com.example.ui.util.TimeUtils
+import com.example.ui.util.maskEmailForDisplay
 import com.example.ui.util.parseSafeTeamColor
 import java.util.Locale
 
@@ -195,7 +201,7 @@ fun ResultsScreen(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            secondaryMeta = state.signedInEmail,
+            secondaryMeta = maskEmailForDisplay(state.signedInEmail),
             headerTestTag = "results_floating_header",
             trailingContent = {
                 BotoTonalIconButton(
@@ -517,6 +523,15 @@ private fun LockedReceiptView(
                 }
 
                 if (hasVoted && voter != null && !voter.receiptCode.isNullOrBlank()) {
+                    val clipboardManager = LocalClipboardManager.current
+                    var receiptCopied by remember(voter.receiptCode) { mutableStateOf(false) }
+                    LaunchedEffect(receiptCopied) {
+                        if (receiptCopied) {
+                            kotlinx.coroutines.delay(2200L)
+                            receiptCopied = false
+                        }
+                    }
+
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.medium,
@@ -551,6 +566,40 @@ private fun LockedReceiptView(
                                 ReceiptMetaRow(
                                     label = stringResource(R.string.results_election_id_label),
                                     value = electionId
+                                )
+                            }
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            )
+                            TextButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(voter.receiptCode.orEmpty()))
+                                    receiptCopied = true
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = BotoDimens.TouchTargetMin)
+                                    .testTag("copy_receipt_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (receiptCopied) {
+                                        Icons.Outlined.CheckCircle
+                                    } else {
+                                        Icons.Outlined.ContentCopy
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(BotoDimens.IconSmall)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (receiptCopied) {
+                                            R.string.results_receipt_copied
+                                        } else {
+                                            R.string.results_copy_receipt
+                                        }
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium
                                 )
                             }
                         }
@@ -995,6 +1044,26 @@ private fun CandidateResultRow(
                             ),
                             color = MaterialTheme.colorScheme.secondary
                         )
+                    }
+                    if (candidate.isTied) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.75f),
+                            border = BorderStroke(
+                                BotoDimens.BorderThin,
+                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+                            )
+                        ) {
+                            Text(
+                                text = stringResource(R.string.results_tied_badge),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = MonoFontFamily
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
                     }
                 }
                 TeamBadge(team = candidate.team)

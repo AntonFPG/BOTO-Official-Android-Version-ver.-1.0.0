@@ -77,6 +77,8 @@ export interface VoterKeyRecord {
   voter_email: string | null;
   voter_name: string | null;
   revoked_reason: string | null;
+  expires_at: string | null;
+  ttl_seconds: number | null;
   created_at: string;
 }
 
@@ -94,6 +96,8 @@ export interface IssuedVoterKey {
   qr_payload: string;
   key_prefix: string;
   label_or_group: string;
+  expires_at: string | null;
+  ttl_seconds: number | null;
 }
 
 export interface BallotSubmissionEntry {
@@ -138,6 +142,7 @@ export interface AdminOverviewResponse {
     scanned_keys: number;
     voted_keys: number;
     revoked_keys: number;
+    expired_keys?: number;
     anomalies: number;
   };
 }
@@ -169,6 +174,7 @@ export interface CandidateResult {
   };
   boto_score: number;
   boto_rank: number;
+  is_tied?: boolean;
   comparative: {
     plurality_votes: number;
     borda_score: number;

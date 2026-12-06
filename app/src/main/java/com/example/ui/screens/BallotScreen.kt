@@ -1,5 +1,9 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -38,11 +42,14 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DoNotDisturbAlt
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -51,6 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -95,6 +104,7 @@ import com.example.ui.theme.BotoSpacing
 fun BallotScreen(
     state: VoterUiState,
     onToggleCandidateRank: (positionId: String, candidateId: String) -> Unit,
+    onMoveCandidateRank: (positionId: String, candidateId: String, delta: Int) -> Unit,
     onToggleAbstain: (positionId: String) -> Unit,
     onClearRanks: (positionId: String) -> Unit,
     onPreviousStep: () -> Unit,
@@ -103,6 +113,15 @@ fun BallotScreen(
     onCastFinalBallot: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
+    DisposableEffect(context) {
+        val window = context.findHostActivity()?.window
+        window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
     val positions = state.positions
     val currentPosition = positions.getOrNull(state.currentStepIndex)
 
@@ -255,13 +274,17 @@ fun BallotScreen(
                 items(currentPosition.candidates, key = { it.id }) { candidate ->
                     val rankIndex = draft.rankedCandidateIds.indexOf(candidate.id)
                     val rankNumber = if (rankIndex >= 0) rankIndex + 1 else null
+                    val rankedCount = draft.rankedCandidateIds.size
                     CandidateRankCard(
                         candidate = candidate,
                         rankNumber = rankNumber,
+                        rankedCount = rankedCount,
                         nextRankHint = nextRankHint,
                         totalCandidates = currentPosition.candidates.size,
                         isDimmed = draft.isAbstain,
-                        onClick = { onToggleCandidateRank(currentPosition.id, candidate.id) }
+                        onClick = { onToggleCandidateRank(currentPosition.id, candidate.id) },
+                        onMoveUp = { onMoveCandidateRank(currentPosition.id, candidate.id, -1) },
+                        onMoveDown = { onMoveCandidateRank(currentPosition.id, candidate.id, 1) }
                     )
                 }
 
@@ -382,10 +405,13 @@ fun BallotScreen(
 private fun CandidateRankCard(
     candidate: CandidateInfo,
     rankNumber: Int?,
+    rankedCount: Int,
     nextRankHint: Int?,
     totalCandidates: Int,
     isDimmed: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit
 ) {
     val isRanked = rankNumber != null
     val activeTier = rankNumber?.let { rankTierStyle(it) }
@@ -505,17 +531,73 @@ private fun CandidateRankCard(
 
                     AnimatedVisibility(visible = rankNumber != null && !isDimmed) {
                         if (rankNumber != null) {
-                            RankPreferenceBar(
-                                rank = rankNumber,
-                                totalCandidates = totalCandidates,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                RankPreferenceBar(
+                                    rank = rankNumber,
+                                    totalCandidates = totalCandidates,
+                                    modifier = Modifier.padding(top = 2.dp)
+                                )
+                                if (rankedCount > 1) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        IconButton(
+                                            onClick = onMoveUp,
+                                            enabled = rankNumber > 1,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("move_up_${candidate.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.KeyboardArrowUp,
+                                                contentDescription = stringResource(
+                                                    R.string.ballot_move_up_cd,
+                                                    candidate.fullName
+                                                ),
+                                                tint = if (rankNumber > 1) {
+                                                    activeTier?.accent ?: MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                                }
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = onMoveDown,
+                                            enabled = rankNumber < rankedCount,
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("move_down_${candidate.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                                contentDescription = stringResource(
+                                                    R.string.ballot_move_down_cd,
+                                                    candidate.fullName
+                                                ),
+                                                tint = if (rankNumber < rankedCount) {
+                                                    activeTier?.accent ?: MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+private tailrec fun Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findHostActivity()
+    else -> null
 }
 
 @Composable

@@ -50,34 +50,6 @@ fun BotoNavHost(
         signOutGoogle(credentialManager = credentialManager, scope = scope)
     }
 
-    if (state.isCheckingSession) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(BotoSpacing.Large),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
-            ) {
-                CircularProgressIndicator(
-                    strokeWidth = BotoDimens.BorderSelected,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = stringResource(R.string.session_verifying),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-        return
-    }
-
     val navController = rememberNavController()
 
     val targetRoute = when (state.destination) {
@@ -88,8 +60,8 @@ fun BotoNavHost(
     }
     val initialRoute = remember { targetRoute }
 
-    LaunchedEffect(targetRoute) {
-        if (navController.currentDestination?.route != targetRoute) {
+    LaunchedEffect(targetRoute, state.isCheckingSession) {
+        if (!state.isCheckingSession && navController.currentDestination?.route != targetRoute) {
             navController.navigate(targetRoute) {
                 popUpTo(navController.graph.id) { inclusive = true }
                 launchSingleTop = true
@@ -97,52 +69,82 @@ fun BotoNavHost(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = initialRoute
-    ) {
-        composable(ROUTE_AUTH) {
-            AuthScreen(
-                state = state,
-                onManualKeyChanged = viewModel::onManualKeyChanged,
-                onSubmitVoterKey = viewModel::submitVoterKey,
-                onVerifyDeviceHold = viewModel::verifyDeviceHoldBeforeScanner,
-                onSignOutGoogle = handleSignOut
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        NavHost(
+            navController = navController,
+            startDestination = initialRoute
+        ) {
+            composable(ROUTE_AUTH) {
+                AuthScreen(
+                    state = state,
+                    onManualKeyChanged = viewModel::onManualKeyChanged,
+                    onSubmitVoterKey = viewModel::submitVoterKey,
+                    onVerifyDeviceHold = viewModel::verifyDeviceHoldBeforeScanner,
+                    onSignOutGoogle = handleSignOut
+                )
+            }
+            composable(ROUTE_BALLOT) {
+                BallotScreen(
+                    state = state,
+                    onToggleCandidateRank = viewModel::toggleCandidateRank,
+                    onMoveCandidateRank = viewModel::moveCandidateRank,
+                    onToggleAbstain = viewModel::toggleAbstain,
+                    onClearRanks = viewModel::clearPositionRanks,
+                    onPreviousStep = viewModel::goToPreviousStep,
+                    onNextOrReview = viewModel::goToNextStepOrReview,
+                    onDismissReview = viewModel::dismissReviewSheet,
+                    onCastFinalBallot = viewModel::castFinalBallot,
+                    onSignOut = handleSignOut
+                )
+            }
+            composable(ROUTE_RESULTS) {
+                ResultsScreen(
+                    state = state,
+                    onRefreshResults = viewModel::refreshResults,
+                    onTogglePositionBreakdown = viewModel::togglePositionBreakdown,
+                    onSignOut = handleSignOut,
+                    onShowLogoutDialog = viewModel::setShowLogoutDialog,
+                    onShowEndResultsConfirmation = viewModel::setShowEndResultsConfirmation,
+                    onEndResultsEarly = { viewModel.endResultsEarly("manual") }
+                )
+            }
+            composable(ROUTE_LOCKED) {
+                DeviceLockedScreen(
+                    title = state.lockTitle,
+                    message = state.lockMessage,
+                    signedInEmail = state.signedInEmail,
+                    canRetry = state.canRetrySessionCheck,
+                    onRetry = viewModel::retrySessionVerification,
+                    onSignOut = handleSignOut
+                )
+            }
         }
-        composable(ROUTE_BALLOT) {
-            BallotScreen(
-                state = state,
-                onToggleCandidateRank = viewModel::toggleCandidateRank,
-                onToggleAbstain = viewModel::toggleAbstain,
-                onClearRanks = viewModel::clearPositionRanks,
-                onPreviousStep = viewModel::goToPreviousStep,
-                onNextOrReview = viewModel::goToNextStepOrReview,
-                onDismissReview = viewModel::dismissReviewSheet,
-                onCastFinalBallot = viewModel::castFinalBallot,
-                onSignOut = handleSignOut
-            )
-        }
-        composable(ROUTE_RESULTS) {
-            ResultsScreen(
-                state = state,
-                onRefreshResults = viewModel::refreshResults,
-                onTogglePositionBreakdown = viewModel::togglePositionBreakdown,
-                onSignOut = handleSignOut,
-                onShowLogoutDialog = viewModel::setShowLogoutDialog,
-                onShowEndResultsConfirmation = viewModel::setShowEndResultsConfirmation,
-                onEndResultsEarly = { viewModel.endResultsEarly("manual") }
-            )
-        }
-        composable(ROUTE_LOCKED) {
-            DeviceLockedScreen(
-                title = state.lockTitle,
-                message = state.lockMessage,
-                signedInEmail = state.signedInEmail,
-                canRetry = state.canRetrySessionCheck,
-                onRetry = viewModel::retrySessionVerification,
-                onSignOut = handleSignOut
-            )
+
+        if (state.isCheckingSession) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(BotoSpacing.Large),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(BotoSpacing.Medium)
+                ) {
+                    CircularProgressIndicator(
+                        strokeWidth = BotoDimens.BorderSelected,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = stringResource(R.string.session_verifying),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }

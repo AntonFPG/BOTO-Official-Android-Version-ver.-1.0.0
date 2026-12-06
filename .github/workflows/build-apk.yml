@@ -106,7 +106,7 @@ jobs:
 
           version = f"{major}.{minor}.{patch}"
           tag = f"v{version}"
-          version_code = major * 10000 + minor * 100 + patch
+          version_code = major * 1000000 + minor * 1000 + patch
 
           # Immutability guard: never overwrite an existing tag on branch/dispatch builds
           if not tag_already_pushed and tag in existing_tags:
@@ -230,8 +230,24 @@ jobs:
           print(f"Verified and wrote {out_path} from {source}.")
           PY
 
+      - name: Set up Node.js 20 (for Web Admin tests & build)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: web-admin/package-lock.json
+
+      - name: Verify Web Admin BOTO math & production build
+        run: |
+          npm ci --prefix web-admin
+          node --test web-admin/src/lib/botoEngine.test.mjs
+          npm run build --prefix web-admin
+
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
+
+      - name: Run Android JVM unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Build Versioned Debug APK
         run: >

@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -73,7 +74,8 @@ fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
                         VoterViewModel(
                             repository = FirebaseVoterRepository(context = app, db = db),
                             currentUserId = uid,
-                            signedInEmail = user.email
+                            signedInEmail = user.email,
+                            savedStateHandle = createSavedStateHandle()
                         )
                     }
                 }

@@ -33,6 +33,7 @@ export interface BotoComputationRow {
   };
   boto_score: number;
   boto_rank: number;
+  is_tied: boolean;
   plurality_votes: number;
   borda_score: number;
   approval_votes: number;
@@ -55,17 +56,34 @@ export function computeBotoFromBallots(
   weights: BotoWeights = DEFAULT_BOTO_WEIGHTS,
 ): BotoComputationRow[] {
   const m = candidates.length;
-  const n = rankedBallots.length;
   if (m === 0) return [];
 
   const ids = candidates.map((c) => c.id);
+  const validIdSet = new Set(ids);
+
+  // Defensively sanitize ballots: deduplicate candidate IDs and ignore unknown IDs
+  const sanitizedBallots: string[][] = rankedBallots
+    .map((ballot) => {
+      const seen = new Set<string>();
+      const cleaned: string[] = [];
+      for (const cid of ballot) {
+        if (validIdSet.has(cid) && !seen.has(cid)) {
+          seen.add(cid);
+          cleaned.push(cid);
+        }
+      }
+      return cleaned;
+    })
+    .filter((b) => b.length > 0);
+
+  const n = sanitizedBallots.length;
   const firstVotes = new Array<number>(m).fill(0);
   const bordaScores = new Array<number>(m).fill(0);
   const approvalScores = new Array<number>(m).fill(0);
   const rankSum = new Array<number>(m).fill(0);
   const topK = Math.min(3, m);
 
-  for (const ballot of rankedBallots) {
+  for (const ballot of sanitizedBallots) {
     for (let idx = 0; idx < m; idx++) {
       const pos = ballot.indexOf(ids[idx]);
       const rank = pos >= 0 ? pos + 1 : m;
@@ -87,17 +105,17 @@ export function computeBotoFromBallots(
     }
   }
 
-  // Copeland pairwise wins (1 for win, 0.5 for tie)
+  // Copeland pairwise wins (1 for win, 0.5 for tie); unranked (-1) ranks strictly below ranked
   const copelandScores = new Array<number>(m).fill(0);
   for (let i = 0; i < m; i++) {
     for (let j = i + 1; j < m; j++) {
       let iBeatsJ = 0;
       let jBeatsI = 0;
-      for (const ballot of rankedBallots) {
+      for (const ballot of sanitizedBallots) {
         const posI = ballot.indexOf(ids[i]);
         const posJ = ballot.indexOf(ids[j]);
-        if (posI < posJ) iBeatsJ += 1;
-        else if (posJ < posI) jBeatsI += 1;
+        if (posI >= 0 && (posJ < 0 || posI < posJ)) iBeatsJ += 1;
+        else if (posJ >= 0 && (posI < 0 || posJ < posI)) jBeatsI += 1;
       }
       if (iBeatsJ > jBeatsI) copelandScores[i] += 1;
       else if (jBeatsI > iBeatsJ) copelandScores[j] += 1;
@@ -108,14 +126,14 @@ export function computeBotoFromBallots(
     }
   }
 
-  // Instant-Runoff Voting (IRV)
+  // Instant-Runoff Voting (IRV) with unbiased lowest-firstVotes / lowest-borda tie-breaking
   let irvWinnerId: string | null = null;
   if (n > 0) {
     const active = new Array<boolean>(m).fill(true);
     for (let round = 0; round < m; round++) {
       const roundCounts = new Array<number>(m).fill(0);
       let activeTotal = 0;
-      for (const ballot of rankedBallots) {
+      for (const ballot of sanitizedBallots) {
         for (const cid of ballot) {
           const idx = ids.indexOf(cid);
           if (idx >= 0 && active[idx]) {
@@ -134,7 +152,13 @@ export function computeBotoFromBallots(
         if (activeTotal > 0 && roundCounts[i] > activeTotal / 2) {
           winnerIdx = i;
         }
-        if (roundCounts[i] < minVotes) {
+        if (
+          roundCounts[i] < minVotes ||
+          (roundCounts[i] === minVotes &&
+            elimIdx >= 0 &&
+            (firstVotes[i] < firstVotes[elimIdx] ||
+              (firstVotes[i] === firstVotes[elimIdx] && bordaScores[i] < bordaScores[elimIdx])))
+        ) {
           minVotes = roundCounts[i];
           elimIdx = i;
         }
@@ -183,6 +207,7 @@ export function computeBotoFromBallots(
       },
       boto_score: round4(score),
       boto_rank: 1,
+      is_tied: false,
       plurality_votes: firstVotes[i],
       borda_score: bordaScores[i],
       approval_votes: approvalScores[i],
@@ -202,8 +227,20 @@ export function computeBotoFromBallots(
     return b.copeland_score - a.copeland_score;
   });
 
+  const isExactTie = (a: BotoComputationRow, b: BotoComputationRow): boolean =>
+    a.boto_score === b.boto_score &&
+    a.raw_indicators.mss === b.raw_indicators.mss &&
+    a.raw_indicators.pss === b.raw_indicators.pss &&
+    a.copeland_score === b.copeland_score;
+
   rows.forEach((r, idx) => {
-    r.boto_rank = idx + 1;
+    if (idx > 0 && isExactTie(rows[idx - 1], r)) {
+      r.boto_rank = rows[idx - 1].boto_rank;
+      r.is_tied = true;
+      rows[idx - 1].is_tied = true;
+    } else {
+      r.boto_rank = idx + 1;
+    }
   });
 
   return rows;
@@ -234,6 +271,7 @@ export function simulateWeightsOnResults(
         wri: round4(weights.wri * wri),
       },
       boto_score: round4(total),
+      is_tied: false,
     };
   });
 
@@ -242,8 +280,25 @@ export function simulateWeightsOnResults(
     if (b.raw_indicators.mss !== a.raw_indicators.mss) {
       return b.raw_indicators.mss - a.raw_indicators.mss;
     }
-    return b.raw_indicators.pss - a.raw_indicators.pss;
+    if (b.raw_indicators.pss !== a.raw_indicators.pss) {
+      return b.raw_indicators.pss - a.raw_indicators.pss;
+    }
+    return b.comparative.copeland_score - a.comparative.copeland_score;
   });
 
-  return rescored.map((item, idx) => ({ ...item, boto_rank: idx + 1 }));
+  const isExactTie = (a: CandidateResult, b: CandidateResult): boolean =>
+    a.boto_score === b.boto_score &&
+    a.raw_indicators.mss === b.raw_indicators.mss &&
+    a.raw_indicators.pss === b.raw_indicators.pss &&
+    a.comparative.copeland_score === b.comparative.copeland_score;
+
+  const ranked = rescored.map((item, idx) => ({ ...item, boto_rank: idx + 1 }));
+  for (let i = 1; i < ranked.length; i++) {
+    if (isExactTie(ranked[i - 1], ranked[i])) {
+      ranked[i].boto_rank = ranked[i - 1].boto_rank;
+      ranked[i].is_tied = true;
+      ranked[i - 1].is_tied = true;
+    }
+  }
+  return ranked;
 }

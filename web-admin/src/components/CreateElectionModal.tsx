@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Timestamp,
   collection,
@@ -6,10 +6,9 @@ import {
   getDocs,
   serverTimestamp,
   setDoc,
-  writeBatch,
 } from "firebase/firestore";
 import { X, Calendar, Sliders, Copy, CheckCircle2 } from "lucide-react";
-import { auth, db, logAdminEvent, makeId } from "../lib/firebase";
+import { auth, commitChunkedOps, db, logAdminEvent, makeId, type BatchOp } from "../lib/firebase";
 import { DEFAULT_BOTO_WEIGHTS } from "../lib/botoEngine";
 import type { Election } from "../types/election";
 
@@ -48,6 +47,16 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
   const weightSum =
     weights.mss + weights.cs + weights.pss + weights.wcs + weights.wri;
   const weightsValid = Math.abs(weightSum - 1.0) <= 0.001;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose, saving]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,39 +105,47 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
           getDocs(collection(database, "elections", cloneFromId, "positions")),
         ]);
 
-        const batch = writeBatch(database);
+        const ops: BatchOp[] = [];
         srcTeamsSnap.docs.forEach((tDoc) => {
           const t = tDoc.data();
           const newTeamId = makeId("team");
-          batch.set(doc(database, "elections", electionId, "teams", newTeamId), {
-            electionId,
-            electionStatus: "draft",
-            name: String(t.name ?? ""),
-            shortCode: String(t.shortCode ?? ""),
-            colorHex: String(t.colorHex ?? "#18181B"),
-            tagline: String(t.tagline ?? ""),
-            sortOrder: Number(t.sortOrder ?? 0),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+          const teamRef = doc(database, "elections", electionId, "teams", newTeamId);
+          ops.push((b) =>
+            b.set(teamRef, {
+              electionId,
+              electionStatus: "draft",
+              name: String(t.name ?? ""),
+              shortCode: String(t.shortCode ?? ""),
+              colorHex: String(t.colorHex ?? "#18181B"),
+              tagline: String(t.tagline ?? ""),
+              sortOrder: Number(t.sortOrder ?? 0),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }),
+          );
         });
 
         srcPosSnap.docs.forEach((pDoc) => {
           const p = pDoc.data();
           const newPosId = makeId("pos");
-          batch.set(doc(database, "elections", electionId, "positions", newPosId), {
-            electionId,
-            electionStatus: "draft",
-            title: String(p.title ?? ""),
-            description: String(p.description ?? ""),
-            maxWinners: Number(p.maxWinners ?? 1),
-            sortOrder: Number(p.sortOrder ?? 0),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
+          const posRef = doc(database, "elections", electionId, "positions", newPosId);
+          ops.push((b) =>
+            b.set(posRef, {
+              electionId,
+              electionStatus: "draft",
+              title: String(p.title ?? ""),
+              description: String(p.description ?? ""),
+              maxWinners: Number(p.maxWinners ?? 1),
+              sortOrder: Number(p.sortOrder ?? 0),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            }),
+          );
         });
 
-        await batch.commit();
+        if (ops.length > 0) {
+          await commitChunkedOps(database, ops, 400);
+        }
       }
 
       await logAdminEvent(electionId, "ELECTION_CREATED", {
@@ -145,12 +162,25 @@ export const CreateElectionModal: React.FC<CreateElectionModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="create-election-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) {
+          onClose();
+        }
+      }}
+    >
       <div className="w-full max-w-xl rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
         <div className="flex items-center justify-between border-b border-zinc-200 px-6 py-4 dark:border-zinc-800">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-zinc-950 dark:text-zinc-50">
+              <h2
+                id="create-election-title"
+                className="text-lg font-bold text-zinc-950 dark:text-zinc-50"
+              >
                 Create New Election
               </h2>
               <span className="rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-zinc-600 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">

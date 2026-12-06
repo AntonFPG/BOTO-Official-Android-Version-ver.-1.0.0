@@ -31,6 +31,7 @@ import com.example.ui.components.BotoSectionCard
 import com.example.ui.components.BotoStatusPill
 import com.example.ui.theme.BotoDimens
 import com.example.ui.theme.BotoSpacing
+import com.example.ui.util.maskEmailForDisplay
 
 @Composable
 fun DeviceLockedScreen(
@@ -103,9 +104,10 @@ fun DeviceLockedScreen(
                     )
                 }
 
-                if (!signedInEmail.isNullOrBlank()) {
+                val maskedEmail = maskEmailForDisplay(signedInEmail)
+                if (!maskedEmail.isNullOrBlank()) {
                     BotoStatusPill(
-                        text = signedInEmail,
+                        text = maskedEmail,
                         dotColor = if (canRetry) {
                             MaterialTheme.colorScheme.tertiary
                         } else {

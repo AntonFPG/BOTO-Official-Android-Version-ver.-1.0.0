@@ -90,3 +90,51 @@ test("BOTO Framework matches Table 36 Classroom Presidential Candidate C score (
   assert.equal(res.sumOfRoundedComponents, 0.9107);
   assert.equal(res.total, 0.9108);
 });
+
+test("Copeland partial-ballot pairwise rule: ranked candidate beats unranked candidate (-1)", () => {
+  const candidates = ["A", "B", "C"];
+  // Two ballots rank only A (and A > B on second). C is unranked on both ballots.
+  const rawBallots = [
+    ["A", "A", "UNKNOWN"],
+    ["A", "B"],
+  ];
+  const validIds = new Set(candidates);
+  const ballots = rawBallots.map((b) => {
+    const seen = new Set();
+    const cleaned = [];
+    for (const id of b) {
+      if (validIds.has(id) && !seen.has(id)) {
+        seen.add(id);
+        cleaned.push(id);
+      }
+    }
+    return cleaned;
+  });
+
+  const m = candidates.length;
+  const copeland = new Array(m).fill(0);
+  for (let i = 0; i < m; i++) {
+    for (let j = i + 1; j < m; j++) {
+      let iBeatsJ = 0;
+      let jBeatsI = 0;
+      for (const b of ballots) {
+        const posI = b.indexOf(candidates[i]);
+        const posJ = b.indexOf(candidates[j]);
+        if (posI === -1 && posJ === -1) continue;
+        if (posI >= 0 && (posJ < 0 || posI < posJ)) iBeatsJ += 1;
+        else if (posJ >= 0 && (posI < 0 || posJ < posI)) jBeatsI += 1;
+      }
+      if (iBeatsJ > jBeatsI) copeland[i] += 1;
+      else if (jBeatsI > iBeatsJ) copeland[j] += 1;
+      else {
+        copeland[i] += 0.5;
+        copeland[j] += 0.5;
+      }
+    }
+  }
+
+  assert.equal(copeland[0], 2); // A beats B and C
+  assert.equal(copeland[1], 1); // B loses to A, beats C
+  assert.equal(copeland[2], 0); // C is unranked and loses to both A and B
+});
+

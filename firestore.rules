@@ -138,6 +138,8 @@ service cloud.firestore {
              (!('bindingResetBy' in data) || data.bindingResetBy == null || (data.bindingResetBy is string && data.bindingResetBy.size() >= 1 && data.bindingResetBy.size() <= 128)) &&
              (!('voterEmail' in data) || data.voterEmail == null || (data.voterEmail is string && data.voterEmail.size() <= 200)) &&
              (!('voterName' in data) || data.voterName == null || (data.voterName is string && data.voterName.size() <= 200)) &&
+             (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
+             (!('ttlSeconds' in data) || data.ttlSeconds == null || (data.ttlSeconds is int && data.ttlSeconds >= 60 && data.ttlSeconds <= 604800)) &&
              isRecentServerTimestamp(data.createdAt) &&
              isRecentServerTimestamp(data.updatedAt);
     }
@@ -186,15 +188,52 @@ service cloud.firestore {
              request.time <= get(/databases/$(database)/documents/device_holds/$(deviceHash)).data.holdUntil;
     }
 
+    function isValidBallotEntry(e) {
+      return e is map &&
+             e.keys().hasAll(['positionId', 'abstain', 'rankedCandidateIds']) &&
+             e.keys().hasOnly(['positionId', 'abstain', 'rankedCandidateIds']) &&
+             isValidId(e.positionId) &&
+             e.abstain is bool &&
+             e.rankedCandidateIds is list &&
+             e.rankedCandidateIds.size() <= 50 &&
+             (!e.abstain || e.rankedCandidateIds.size() == 0);
+    }
+
+    function isValidBallotEntries(entries) {
+      let sz = entries.size();
+      return sz >= 1 && sz <= 25 &&
+             isValidBallotEntry(entries[0]) &&
+             (sz <= 1 || isValidBallotEntry(entries[1])) &&
+             (sz <= 2 || isValidBallotEntry(entries[2])) &&
+             (sz <= 3 || isValidBallotEntry(entries[3])) &&
+             (sz <= 4 || isValidBallotEntry(entries[4])) &&
+             (sz <= 5 || isValidBallotEntry(entries[5])) &&
+             (sz <= 6 || isValidBallotEntry(entries[6])) &&
+             (sz <= 7 || isValidBallotEntry(entries[7])) &&
+             (sz <= 8 || isValidBallotEntry(entries[8])) &&
+             (sz <= 9 || isValidBallotEntry(entries[9])) &&
+             (sz <= 10 || isValidBallotEntry(entries[10])) &&
+             (sz <= 11 || isValidBallotEntry(entries[11])) &&
+             (sz <= 12 || isValidBallotEntry(entries[12])) &&
+             (sz <= 13 || isValidBallotEntry(entries[13])) &&
+             (sz <= 14 || isValidBallotEntry(entries[14])) &&
+             (sz <= 15 || isValidBallotEntry(entries[15])) &&
+             (sz <= 16 || isValidBallotEntry(entries[16])) &&
+             (sz <= 17 || isValidBallotEntry(entries[17])) &&
+             (sz <= 18 || isValidBallotEntry(entries[18])) &&
+             (sz <= 19 || isValidBallotEntry(entries[19])) &&
+             (sz <= 20 || isValidBallotEntry(entries[20])) &&
+             (sz <= 21 || isValidBallotEntry(entries[21])) &&
+             (sz <= 22 || isValidBallotEntry(entries[22])) &&
+             (sz <= 23 || isValidBallotEntry(entries[23])) &&
+             (sz <= 24 || isValidBallotEntry(entries[24]));
+    }
+
     function isValidBallotSubmission(data) {
       return isValidId(data.electionId) &&
              data.unlocksAt is timestamp &&
-             data.entries is list && data.entries.size() >= 1 && data.entries.size() <= 25 &&
-             data.entries[0] is map &&
-             isValidId(data.entries[0].positionId) &&
-             data.entries[0].abstain is bool &&
-             data.entries[0].rankedCandidateIds is list &&
-             data.entries[0].rankedCandidateIds.size() <= 50 &&
+             data.entries is list &&
+             isValidBallotEntries(data.entries) &&
              isRecentServerTimestamp(data.submittedAt);
     }
 
@@ -203,7 +242,7 @@ service cloud.firestore {
              data.actorType in ['admin', 'voter', 'system'] &&
              data.actorUid is string && data.actorUid.size() >= 1 && data.actorUid.size() <= 128 &&
              data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 64 &&
-             data.details is map &&
+             data.details is map && data.details.size() <= 20 &&
              isRecentServerTimestamp(data.createdAt);
     }
 
@@ -222,7 +261,14 @@ service cloud.firestore {
     }
 
     match /elections/{electionId} {
-      allow get: if isSignedIn() && isValidId(electionId);
+      allow get: if isValidId(electionId) && (
+                    isAdmin() ||
+                    (isSignedIn() && (
+                      resource == null ||
+                      (existing().status in ['draft', 'active', 'closed'] &&
+                       (!('deletedAt' in existing()) || existing().deletedAt == null))
+                    ))
+                  );
       allow list: if isAdmin() || (isSignedIn() && resource.data.status in ['active', 'closed']);
 
       allow create: if isAdmin() &&
@@ -247,6 +293,19 @@ service cloud.firestore {
                        (!('deletedAt' in existing()) || existing().deletedAt == null) &&
                        incoming().createdBy == existing().createdBy &&
                        incoming().createdAt == existing().createdAt &&
+                       // Freeze BOTO scoring weights once election leaves draft (prevents retroactive winner tampering)
+                       (existing().status == 'draft' || (
+                         incoming().weightMss == existing().weightMss &&
+                         incoming().weightCs == existing().weightCs &&
+                         incoming().weightPss == existing().weightPss &&
+                         incoming().weightWcs == existing().weightWcs &&
+                         incoming().weightWri == existing().weightWri
+                       )) &&
+                       // Freeze polling schedule once election is closed/archived
+                       (!(existing().status in ['closed', 'archived']) || (
+                         incoming().startsAt == existing().startsAt &&
+                         incoming().endsAt == existing().endsAt
+                       )) &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'title', 'description', 'status', 'startsAt', 'endsAt',
                          'weightMss', 'weightCs', 'weightPss', 'weightWcs', 'weightWri',
@@ -291,7 +350,8 @@ service cloud.firestore {
                            'colorHex', 'tagline', 'sortOrder', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidTeam(incoming(), electionId) &&
-                         exists(/databases/$(database)/documents/elections/$(electionId));
+                         exists(/databases/$(database)/documents/elections/$(electionId)) &&
+                         get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft';
 
         allow update: if isAdmin() &&
                          isValidId(electionId) &&
@@ -299,11 +359,18 @@ service cloud.firestore {
                          isValidTeam(incoming(), electionId) &&
                          incoming().electionId == existing().electionId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly([
-                           'electionStatus', 'name', 'shortCode', 'colorHex', 'tagline', 'sortOrder', 'updatedAt'
-                         ]);
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['electionStatus', 'updatedAt']) ||
+                           (get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'electionStatus', 'name', 'shortCode', 'colorHex', 'tagline', 'sortOrder', 'updatedAt'
+                            ]))
+                         );
 
-        allow delete: if isAdmin() && isValidId(electionId) && isValidId(teamId);
+        allow delete: if isAdmin() &&
+                         isValidId(electionId) &&
+                         isValidId(teamId) &&
+                         get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft';
       }
 
       match /positions/{positionId} {
@@ -328,7 +395,8 @@ service cloud.firestore {
                            'maxWinners', 'sortOrder', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidPosition(incoming(), electionId) &&
-                         exists(/databases/$(database)/documents/elections/$(electionId));
+                         exists(/databases/$(database)/documents/elections/$(electionId)) &&
+                         get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft';
 
         allow update: if isAdmin() &&
                          isValidId(electionId) &&
@@ -336,11 +404,18 @@ service cloud.firestore {
                          isValidPosition(incoming(), electionId) &&
                          incoming().electionId == existing().electionId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly([
-                           'electionStatus', 'title', 'description', 'maxWinners', 'sortOrder', 'updatedAt'
-                         ]);
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['electionStatus', 'updatedAt']) ||
+                           (get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'electionStatus', 'title', 'description', 'maxWinners', 'sortOrder', 'updatedAt'
+                            ]))
+                         );
 
-        allow delete: if isAdmin() && isValidId(electionId) && isValidId(positionId);
+        allow delete: if isAdmin() &&
+                         isValidId(electionId) &&
+                         isValidId(positionId) &&
+                         get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft';
       }
 
       match /candidates/{candidateId} {
@@ -365,6 +440,7 @@ service cloud.firestore {
                            'platformSummary', 'sortOrder', 'createdAt', 'updatedAt'
                          ]) &&
                          isValidCandidate(incoming(), electionId) &&
+                         get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft' &&
                          exists(/databases/$(database)/documents/elections/$(electionId)/positions/$(incoming().positionId));
 
         allow update: if isAdmin() &&
@@ -373,11 +449,18 @@ service cloud.firestore {
                          isValidCandidate(incoming(), electionId) &&
                          incoming().electionId == existing().electionId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly([
-                           'electionStatus', 'positionId', 'teamId', 'fullName', 'platformSummary', 'sortOrder', 'updatedAt'
-                         ]);
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['electionStatus', 'updatedAt']) ||
+                           (get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft' &&
+                            incoming().diff(existing()).affectedKeys().hasOnly([
+                              'electionStatus', 'positionId', 'teamId', 'fullName', 'platformSummary', 'sortOrder', 'updatedAt'
+                            ]))
+                         );
 
-        allow delete: if isAdmin() && isValidId(electionId) && isValidId(candidateId);
+        allow delete: if isAdmin() &&
+                         isValidId(electionId) &&
+                         isValidId(candidateId) &&
+                         get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft';
       }
     }
 
@@ -393,11 +476,20 @@ service cloud.firestore {
                          'electionId', 'keyPrefix', 'labelOrGroup', 'status', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'electionId', 'keyPrefix', 'labelOrGroup', 'status', 'createdAt', 'updatedAt'
+                         'electionId', 'keyPrefix', 'labelOrGroup', 'status', 'expiresAt', 'ttlSeconds', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().status == 'unused' &&
                        isValidVoterKey(incoming()) &&
-                       exists(/databases/$(database)/documents/elections/$(incoming().electionId));
+                       exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
+                       get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.status in ['draft', 'active'] &&
+                       (
+                         !('expiresAt' in incoming()) ||
+                         incoming().expiresAt == null ||
+                         (
+                           incoming().expiresAt > request.time &&
+                           incoming().expiresAt <= get(/databases/$(database)/documents/elections/$(incoming().electionId)).data.endsAt
+                         )
+                       );
 
       // Tiered atomic updates: bind inc/ext/uid/eid once and avoid redundant cross-collection lookups
       function canAdminRevokeVoterKey(inc, ext) {
@@ -409,6 +501,7 @@ service cloud.firestore {
       }
 
       function canVoterScanVoterKey(inc, ext, eid, uid) {
+        let elec = get(/databases/$(database)/documents/elections/$(eid)).data;
         return ext.status == 'unused' &&
                inc.status == 'scanned' &&
                inc.scannedByUid == uid &&
@@ -416,7 +509,10 @@ service cloud.firestore {
                inc.deviceHash.size() == 64 &&
                isRecentServerTimestamp(inc.scannedAt) &&
                inc.diff(ext).affectedKeys().hasOnly(['status', 'scannedByUid', 'scannedAt', 'deviceHash', 'voterEmail', 'voterName', 'updatedAt']) &&
-               get(/databases/$(database)/documents/elections/$(eid)).data.status == 'active' &&
+               elec.status == 'active' &&
+               request.time >= elec.startsAt &&
+               request.time <= elec.endsAt &&
+               (!('expiresAt' in ext) || ext.expiresAt == null || request.time < ext.expiresAt) &&
                !exists(/databases/$(database)/documents/vote_claims/$(eid + '_' + uid)) &&
                !exists(/databases/$(database)/documents/device_locks/$(eid + '_' + inc.deviceHash)) &&
                !hasActiveForeignDeviceHold(inc.deviceHash, uid);
@@ -424,6 +520,9 @@ service cloud.firestore {
 
       function canVoterCastVoterKey(kHash, inc, ext, eid, uid) {
         return ext.status in ['unused', 'scanned'] &&
+               // Unscanned keys cannot bypass per-QR expiration by jumping directly to cast;
+               // already-scanned keys stay valid until election close (enforced on vote_claims).
+               (ext.status == 'scanned' || !('expiresAt' in ext) || ext.expiresAt == null || request.time < ext.expiresAt) &&
                inc.status == 'voted' &&
                inc.scannedByUid == uid &&
                (!('scannedByUid' in ext) || ext.scannedByUid == null || ext.scannedByUid == uid) &&
@@ -472,6 +571,8 @@ service cloud.firestore {
                        incoming().keyPrefix == existing().keyPrefix &&
                        incoming().labelOrGroup == existing().labelOrGroup &&
                        incoming().createdAt == existing().createdAt &&
+                       (!('expiresAt' in existing()) ? !('expiresAt' in incoming()) : incoming().expiresAt == existing().expiresAt) &&
+                       (!('ttlSeconds' in existing()) ? !('ttlSeconds' in incoming()) : incoming().ttlSeconds == existing().ttlSeconds) &&
                        isRecentServerTimestamp(incoming().updatedAt) && (
                          canAdminRevokeVoterKey(incoming(), existing()) ||
                          canAdminResetVoterKey(incoming(), existing(), existing().electionId, request.auth.uid) ||
@@ -509,6 +610,12 @@ service cloud.firestore {
                        !hasActiveForeignDeviceHold(incoming().deviceHash, request.auth.uid) &&
                        get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.electionId == incoming().electionId &&
                        get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status in ['unused', 'scanned'] &&
+                       (
+                         get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status == 'scanned' ||
+                         !('expiresAt' in get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data) ||
+                         get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.expiresAt == null ||
+                         request.time < get(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.expiresAt
+                       ) &&
                        getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.status == 'voted' &&
                        getAfter(/databases/$(database)/documents/voter_keys/$(incoming().keyHash)).data.deviceHash == incoming().deviceHash &&
                        existsAfter(/databases/$(database)/documents/device_locks/$(incoming().electionId + '_' + incoming().deviceHash)) &&
@@ -690,6 +797,7 @@ service cloud.firestore {
                        incoming().keys().hasAll(['electionId', 'actorType', 'actorUid', 'eventType', 'details', 'createdAt']) &&
                        incoming().keys().hasOnly(['electionId', 'actorType', 'actorUid', 'eventType', 'details', 'createdAt']) &&
                        incoming().actorUid == request.auth.uid &&
+                       exists(/databases/$(database)/documents/elections/$(incoming().electionId)) &&
                        (
                          (isAdmin() && incoming().actorType == 'admin') ||
                          (incoming().actorType == 'voter' &&

@@ -1,7 +1,10 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -38,16 +41,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.FlashOff
+import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +63,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,6 +96,7 @@ import com.example.ui.theme.BotoSpacing
 import com.example.ui.theme.MonoFontFamily
 import com.example.ui.theme.ScannerBackdrop
 import com.example.ui.theme.ScannerOverlayInk
+import com.example.ui.util.maskEmailForDisplay
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
@@ -115,10 +125,14 @@ fun AuthScreen(
         hasCameraPermission = granted
     }
 
-    // Re-verify server device hold whenever returning to the scanner screen
+    // Re-verify server device hold and camera permission whenever returning to the scanner screen
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
+                hasCameraPermission = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.CAMERA
+                ) == PackageManager.PERMISSION_GRANTED
                 onVerifyDeviceHold()
             }
         }
@@ -291,6 +305,26 @@ fun AuthScreen(
                                         textAlign = TextAlign.Center
                                     )
                                 }
+                                if (permissionRequested) {
+                                    TextButton(
+                                        onClick = {
+                                            val intent = Intent(
+                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                Uri.fromParts("package", context.packageName, null)
+                                            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                                            runCatching { context.startActivity(intent) }
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = BotoDimens.TouchTargetMin)
+                                            .testTag("open_camera_settings_button")
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.auth_open_settings),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = ScannerOverlayInk.copy(alpha = 0.85f)
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -412,7 +446,7 @@ fun AuthScreen(
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
-            secondaryMeta = state.signedInEmail,
+            secondaryMeta = maskEmailForDisplay(state.signedInEmail),
             headerTestTag = "auth_floating_header",
             trailingContent = {
                 BotoTonalIconButton(
@@ -439,7 +473,10 @@ private fun QrScannerViewport(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val currentIsBusy by rememberUpdatedState(isBusy)
+    val currentOnQrDetected by rememberUpdatedState(onQrDetected)
     var lastDetectedCode by remember { mutableStateOf<String?>(null) }
+    var torchEnabled by remember { mutableStateOf(false) }
 
     LaunchedEffect(authError, isBusy) {
         if (!isBusy && authError != null && lastDetectedCode != null) {
@@ -462,6 +499,10 @@ private fun QrScannerViewport(
         BarcodeScanning.getClient(options)
     }
 
+    LaunchedEffect(torchEnabled) {
+        runCatching { cameraController.enableTorch(torchEnabled) }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val executor = ContextCompat.getMainExecutor(context)
         cameraController.setImageAnalysisAnalyzer(
@@ -471,18 +512,19 @@ private fun QrScannerViewport(
                 CameraController.COORDINATE_SYSTEM_VIEW_REFERENCED,
                 executor
             ) { result ->
-                if (isBusy) return@MlKitAnalyzer
+                if (currentIsBusy) return@MlKitAnalyzer
                 val barcodes = result?.getValue(barcodeScanner) ?: return@MlKitAnalyzer
                 val rawValue = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
                 if (!rawValue.isNullOrBlank() && rawValue != lastDetectedCode) {
                     lastDetectedCode = rawValue
-                    onQrDetected(rawValue)
+                    currentOnQrDetected(rawValue)
                 }
             }
         )
         cameraController.bindToLifecycle(lifecycleOwner)
 
         onDispose {
+            runCatching { cameraController.enableTorch(false) }
             cameraController.clearImageAnalysisAnalyzer()
             cameraController.unbind()
             barcodeScanner.close()
@@ -519,6 +561,32 @@ private fun QrScannerViewport(
             drawLine(reticleColor, Offset(left, bottom), Offset(left + corner, bottom), stroke, StrokeCap.Round)
             drawLine(reticleColor, Offset(right - corner, bottom), Offset(right, bottom), stroke, StrokeCap.Round)
             drawLine(reticleColor, Offset(right, bottom - corner), Offset(right, bottom), stroke, StrokeCap.Round)
+        }
+
+        // Low-light flashlight toggle
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(10.dp),
+            shape = CircleShape,
+            color = ScannerBackdrop.copy(alpha = 0.72f),
+            border = BorderStroke(BotoDimens.BorderThin, ScannerOverlayInk.copy(alpha = 0.22f))
+        ) {
+            IconButton(
+                onClick = { torchEnabled = !torchEnabled },
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("scanner_torch_toggle")
+            ) {
+                Icon(
+                    imageVector = if (torchEnabled) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff,
+                    contentDescription = stringResource(
+                        if (torchEnabled) R.string.auth_torch_off_cd else R.string.auth_torch_on_cd
+                    ),
+                    tint = ScannerOverlayInk,
+                    modifier = Modifier.size(BotoDimens.IconMedium)
+                )
+            }
         }
 
         Surface(

@@ -52,6 +52,38 @@ if (isFirebaseConfigured) {
 export const googleProvider = new GoogleAuthProvider();
 export { auth, db };
 
+export type BatchOp = (batch: ReturnType<typeof writeBatch>) => void;
+
+/**
+ * Executes an arbitrary number of Firestore write operations across sequential
+ * WriteBatch chunks (default 400 ops/batch, well under Firestore's 500-op cap).
+ */
+export async function commitChunkedOps(
+  database: Firestore,
+  ops: BatchOp[],
+  chunkSize = 400,
+): Promise<void> {
+  for (let i = 0; i < ops.length; i += chunkSize) {
+    const chunk = writeBatch(database);
+    for (const op of ops.slice(i, i + chunkSize)) {
+      op(chunk);
+    }
+    await chunk.commit();
+  }
+}
+
+/**
+ * Escapes a CSV cell and neutralizes spreadsheet formula injection (CWE-1236)
+ * by prefixing cells beginning with =, +, -, @, tab, or CR with a single quote.
+ */
+export function sanitizeCsvCell(
+  value: string | number | boolean | null | undefined,
+): string {
+  const raw = value === null || value === undefined ? "" : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export interface ResetDeviceBindingResponse {
   ok: boolean;
   status: "reset" | "already_reset";
@@ -338,14 +370,7 @@ export async function softDeleteElectionSpark(payload: {
     secondaryOps.push((b) => b.delete(d.ref));
   }
 
-  const CHUNK_SIZE = 420;
-  for (let i = 0; i < secondaryOps.length; i += CHUNK_SIZE) {
-    const chunkBatch = writeBatch(db);
-    for (const op of secondaryOps.slice(i, i + CHUNK_SIZE)) {
-      op(chunkBatch);
-    }
-    await chunkBatch.commit();
-  }
+  await commitChunkedOps(db, secondaryOps, 400);
 
   // Atomically mark election soft-deleted and write permanent audit summary
   const finalBatch = writeBatch(db);
@@ -418,12 +443,12 @@ export async function clearAllDeviceLocksSpark(payload: {
   ]);
 
   const existingClaimIds = new Set(claimsSnap.docs.map((d) => d.id));
-  const batch = writeBatch(db);
+  const ops: BatchOp[] = [];
   for (const lockDoc of locksSnap.docs) {
-    batch.delete(lockDoc.ref);
+    ops.push((b) => b.delete(lockDoc.ref));
   }
   for (const holdDoc of holdsSnap.docs) {
-    batch.delete(holdDoc.ref);
+    ops.push((b) => b.delete(holdDoc.ref));
   }
 
   let votersReset = 0;
@@ -440,42 +465,50 @@ export async function clearAllDeviceLocksSpark(payload: {
       continue;
     }
 
-    batch.update(keyDoc.ref, {
-      deviceHash: null,
-      resetPending: true,
-      bindingResetAt: serverTimestamp(),
-      bindingResetBy: adminUid,
-      updatedAt: serverTimestamp(),
-    });
-    if (claimId && hasClaim) {
-      batch.update(doc(db, "vote_claims", claimId), {
+    ops.push((b) =>
+      b.update(keyDoc.ref, {
         deviceHash: null,
         resetPending: true,
         bindingResetAt: serverTimestamp(),
         bindingResetBy: adminUid,
-      });
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    if (claimId && hasClaim) {
+      const claimRef = doc(db, "vote_claims", claimId);
+      ops.push((b) =>
+        b.update(claimRef, {
+          deviceHash: null,
+          resetPending: true,
+          bindingResetAt: serverTimestamp(),
+          bindingResetBy: adminUid,
+        }),
+      );
     }
     votersReset += 1;
   }
 
-  batch.set(doc(collection(db, "audit_logs"), makeId("log")), {
-    electionId,
-    actorType: "admin",
-    actorUid: adminUid,
-    eventType: "all_device_locks_cleared",
-    details: {
-      action: "all_device_locks_cleared",
+  const auditRef = doc(collection(db, "audit_logs"), makeId("log"));
+  ops.push((b) =>
+    b.set(auditRef, {
       electionId,
-      adminUid,
-      locksCleared: locksSnap.size,
-      holdsCleared: holdsSnap.size,
-      votersReset,
-      reason,
-    },
-    createdAt: serverTimestamp(),
-  });
+      actorType: "admin",
+      actorUid: adminUid,
+      eventType: "all_device_locks_cleared",
+      details: {
+        action: "all_device_locks_cleared",
+        electionId,
+        adminUid,
+        locksCleared: locksSnap.size,
+        holdsCleared: holdsSnap.size,
+        votersReset,
+        reason,
+      },
+      createdAt: serverTimestamp(),
+    }),
+  );
 
-  await batch.commit();
+  await commitChunkedOps(db, ops, 400);
   return { count: Math.max(locksSnap.size, holdsSnap.size, votersReset) };
 }
 

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -249,25 +250,51 @@ fun RankingOrderTracker(
             }
 
             // Visual slot chips for every rank position 1..totalCount
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                for (rank in 1..totalCount) {
-                    val candidateId = rankedCandidateIds.getOrNull(rank - 1)
-                    val candidate = candidateId?.let { candidatesById[it] }
-                    val isNextSlot = !isComplete && rank == nextRank
-                    RankOrderSlotChip(
-                        rank = rank,
-                        candidate = candidate,
-                        isNextSlot = isNextSlot,
-                        onRemove = {
-                            if (candidate != null) {
-                                onRemoveRankedCandidate(candidate.id)
+            if (totalCount > 6) {
+                LazyRow(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ranking_slots_horizontal_row"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(totalCount, key = { idx -> idx + 1 }) { idx ->
+                        val rank = idx + 1
+                        val candidateId = rankedCandidateIds.getOrNull(idx)
+                        val candidate = candidateId?.let { candidatesById[it] }
+                        val isNextSlot = !isComplete && rank == nextRank
+                        RankOrderSlotChip(
+                            rank = rank,
+                            candidate = candidate,
+                            isNextSlot = isNextSlot,
+                            onRemove = {
+                                if (candidate != null) {
+                                    onRemoveRankedCandidate(candidate.id)
+                                }
                             }
-                        }
-                    )
+                        )
+                    }
+                }
+            } else {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    for (rank in 1..totalCount) {
+                        val candidateId = rankedCandidateIds.getOrNull(rank - 1)
+                        val candidate = candidateId?.let { candidatesById[it] }
+                        val isNextSlot = !isComplete && rank == nextRank
+                        RankOrderSlotChip(
+                            rank = rank,
+                            candidate = candidate,
+                            isNextSlot = isNextSlot,
+                            onRemove = {
+                                if (candidate != null) {
+                                    onRemoveRankedCandidate(candidate.id)
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }

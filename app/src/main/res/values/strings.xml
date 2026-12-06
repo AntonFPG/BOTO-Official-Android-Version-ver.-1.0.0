@@ -85,4 +85,12 @@
     <string name="auth_checking_device">Verifying</string>
     <string name="ballot_election_id_format">ID %1$s</string>
     <string name="results_election_id_label">Election ID</string>
+    <string name="auth_open_settings">Open App Settings</string>
+    <string name="auth_torch_on_cd">Turn flashlight on</string>
+    <string name="auth_torch_off_cd">Turn flashlight off</string>
+    <string name="ballot_move_up_cd">Move %1$s up in rank</string>
+    <string name="ballot_move_down_cd">Move %1$s down in rank</string>
+    <string name="results_copy_receipt">Copy Receipt</string>
+    <string name="results_receipt_copied">Copied</string>
+    <string name="results_tied_badge">TIED</string>
 </resources>

@@ -1399,6 +1399,269 @@ test("Offline / unverified hold check fails closed, and admin lock removal clear
   await assertSucceeds(batch.commit());
 });
 
+test("Per-QR expiration timer: unscanned expired key blocked on scan & cast, already-scanned key allowed until election ends", async () => {
+  const { endsAt, past } = await seedElectionFixture({ electionStatus: "active" });
+  const now = new Date(Date.now() - 1000);
+  const futureExpiry = new Date(Date.now() + 900_000); // +15 min (<= endsAt)
+  const pastExpiry = new Date(Date.now() - 5_000);     // already expired
+  const beyondClose = new Date(endsAt.getTime() + 60_000);
+
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const voterADb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+  const voterBDb = testEnv.authenticatedContext(VOTER_B_UID).firestore();
+
+  const timedValidHash = sha256("BOTO-TIME-1111-AAAA");
+  const timedBeyondHash = sha256("BOTO-TIME-2222-BBBB");
+  const expiredUnusedHash = sha256("BOTO-EXPD-3333-CCCC");
+  const expiredScannedHash = sha256("BOTO-SCAN-4444-DDDD");
+  const deviceAHash = sha256("boto-device-v1:qr_expiry_dev_a");
+  const deviceBHash = sha256("boto-device-v1:qr_expiry_dev_b");
+
+  // 1. Admin can create a valid timed key (expiresAt <= election.endsAt)
+  await assertSucceeds(
+    adminDb.collection("voter_keys").doc(timedValidHash).set({
+      electionId: "elec_1",
+      keyPrefix: "BOTO-TIME",
+      labelOrGroup: "Precinct A",
+      status: "unused",
+      expiresAt: futureExpiry,
+      ttlSeconds: 900,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // 2. Admin CANNOT create a key whose expiresAt exceeds election.endsAt
+  await assertFails(
+    adminDb.collection("voter_keys").doc(timedBeyondHash).set({
+      electionId: "elec_1",
+      keyPrefix: "BOTO-TIME",
+      labelOrGroup: "Precinct A",
+      status: "unused",
+      expiresAt: beyondClose,
+      ttlSeconds: 7200,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Seed an expired unscanned key and an already-scanned key whose QR timer elapsed while election is still active
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("voter_keys").doc(expiredUnusedHash).set({
+      electionId: "elec_1",
+      keyPrefix: "BOTO-EXPD",
+      labelOrGroup: "Precinct A",
+      status: "unused",
+      expiresAt: pastExpiry,
+      ttlSeconds: 900,
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("voter_keys").doc(expiredScannedHash).set({
+      electionId: "elec_1",
+      keyPrefix: "BOTO-SCAN",
+      labelOrGroup: "Precinct A",
+      status: "scanned",
+      scannedByUid: VOTER_B_UID,
+      scannedAt: past,
+      deviceHash: deviceBHash,
+      expiresAt: pastExpiry,
+      ttlSeconds: 900,
+      createdAt: past,
+      updatedAt: past,
+    });
+  });
+
+  // 3. Unscanned expired QR key is BLOCKED from scanning
+  await assertFails(
+    voterADb.collection("voter_keys").doc(expiredUnusedHash).update({
+      status: "scanned",
+      scannedByUid: VOTER_A_UID,
+      scannedAt: now,
+      deviceHash: deviceAHash,
+      updatedAt: now,
+    })
+  );
+
+  // 4. Unscanned expired QR key is ALSO BLOCKED from jumping straight to ballot cast
+  const bypassBatch = voterADb.batch();
+  const holdUntil = new Date(endsAt.getTime() + 1440 * 60_000);
+  bypassBatch.set(voterADb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash: expiredUnusedHash,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  bypassBatch.set(voterADb.collection("device_locks").doc(`elec_1_${deviceAHash}`), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash: expiredUnusedHash,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  bypassBatch.set(voterADb.collection("device_holds").doc(deviceAHash), {
+    uid: VOTER_A_UID,
+    electionId: "elec_1",
+    holdUntil,
+    active: true,
+    updatedAt: now,
+  });
+  bypassBatch.set(voterADb.collection("ballot_submissions").doc(`elec_1_${VOTER_A_UID}`), {
+    electionId: "elec_1",
+    unlocksAt: endsAt,
+    entries: [{ positionId: "pos_1", abstain: false, rankedCandidateIds: ["cand_1"] }],
+    submittedAt: now,
+  });
+  bypassBatch.update(voterADb.collection("voter_keys").doc(expiredUnusedHash), {
+    status: "voted",
+    scannedByUid: VOTER_A_UID,
+    votedAt: now,
+    receiptCode: "RCPT-EXP999",
+    deviceHash: deviceAHash,
+    updatedAt: now,
+  });
+  await assertFails(bypassBatch.commit());
+
+  // 5. Already-scanned QR key DOES NOT expire mid-vote while election is still active!
+  const scannedCastBatch = voterBDb.batch();
+  scannedCastBatch.set(voterBDb.collection("vote_claims").doc(`elec_1_${VOTER_B_UID}`), {
+    electionId: "elec_1",
+    uid: VOTER_B_UID,
+    keyHash: expiredScannedHash,
+    deviceHash: deviceBHash,
+    createdAt: now,
+  });
+  scannedCastBatch.set(voterBDb.collection("device_locks").doc(`elec_1_${deviceBHash}`), {
+    electionId: "elec_1",
+    uid: VOTER_B_UID,
+    keyHash: expiredScannedHash,
+    deviceHash: deviceBHash,
+    createdAt: now,
+  });
+  scannedCastBatch.set(voterBDb.collection("device_holds").doc(deviceBHash), {
+    uid: VOTER_B_UID,
+    electionId: "elec_1",
+    holdUntil,
+    active: true,
+    updatedAt: now,
+  });
+  scannedCastBatch.set(voterBDb.collection("ballot_submissions").doc(`elec_1_${VOTER_B_UID}`), {
+    electionId: "elec_1",
+    unlocksAt: endsAt,
+    entries: [{ positionId: "pos_1", abstain: false, rankedCandidateIds: ["cand_1"] }],
+    submittedAt: now,
+  });
+  scannedCastBatch.update(voterBDb.collection("voter_keys").doc(expiredScannedHash), {
+    status: "voted",
+    scannedByUid: VOTER_B_UID,
+    votedAt: now,
+    receiptCode: "RCPT-SCANOK1",
+    deviceHash: deviceBHash,
+    updatedAt: now,
+  });
+  await assertSucceeds(scannedCastBatch.commit());
+});
+
+test("Active election freezes candidates/positions/weights and ballot rules reject malformed secondary entries", async () => {
+  const { keyHash, endsAt } = await seedElectionFixture({ electionStatus: "active" });
+  const now = new Date(Date.now() - 1000);
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const voterADb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+  const deviceAHash = sha256("boto-device-v1:freeze_test_dev");
+
+  // 1. Admin CANNOT modify BOTO weights once election is active
+  await assertFails(
+    adminDb.collection("elections").doc("elec_1").update({
+      weightMss: 0.5,
+      weightCs: 0.1,
+      weightPss: 0.2,
+      weightWcs: 0.1,
+      weightWri: 0.1,
+      updatedAt: now,
+    })
+  );
+
+  // 2. Admin CANNOT add, edit content, or delete candidates while election is active
+  await assertFails(
+    adminDb.collection("elections").doc("elec_1").collection("candidates").doc("cand_new").set({
+      electionId: "elec_1",
+      electionStatus: "active",
+      positionId: "pos_1",
+      fullName: "Late Intruder",
+      platformSummary: "",
+      sortOrder: 1,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    adminDb.collection("elections").doc("elec_1").collection("candidates").doc("cand_1").update({
+      fullName: "Mutated Name",
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    adminDb.collection("elections").doc("elec_1").collection("candidates").doc("cand_1").delete()
+  );
+
+  // 3. Admin CAN still sync denormalized electionStatus when closing polls
+  await assertSucceeds(
+    adminDb.collection("elections").doc("elec_1").collection("candidates").doc("cand_1").update({
+      electionStatus: "closed",
+      updatedAt: now,
+    })
+  );
+
+  // 4. Malformed entries[1] (abstain=true with rankedCandidateIds non-empty) must be rejected
+  const badBallotBatch = voterADb.batch();
+  const holdUntil = new Date(endsAt.getTime() + 1440 * 60_000);
+  badBallotBatch.set(voterADb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  badBallotBatch.set(voterADb.collection("device_locks").doc(`elec_1_${deviceAHash}`), {
+    electionId: "elec_1",
+    uid: VOTER_A_UID,
+    keyHash,
+    deviceHash: deviceAHash,
+    createdAt: now,
+  });
+  badBallotBatch.set(voterADb.collection("device_holds").doc(deviceAHash), {
+    uid: VOTER_A_UID,
+    electionId: "elec_1",
+    holdUntil,
+    active: true,
+    updatedAt: now,
+  });
+  badBallotBatch.set(voterADb.collection("ballot_submissions").doc(`elec_1_${VOTER_A_UID}`), {
+    electionId: "elec_1",
+    unlocksAt: endsAt,
+    entries: [
+      { positionId: "pos_1", abstain: false, rankedCandidateIds: ["cand_1"] },
+      { positionId: "pos_2", abstain: true, rankedCandidateIds: ["cand_1"] },
+    ],
+    submittedAt: now,
+  });
+  badBallotBatch.update(voterADb.collection("voter_keys").doc(keyHash), {
+    status: "voted",
+    scannedByUid: VOTER_A_UID,
+    votedAt: now,
+    receiptCode: "RCPT-BAD0001",
+    deviceHash: deviceAHash,
+    updatedAt: now,
+  });
+  await assertFails(badBallotBatch.commit());
+});
+
 
 
 

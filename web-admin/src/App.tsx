@@ -63,6 +63,16 @@ import type {
 } from "./types/election";
 
 type TabId = "overview" | "ballot" | "keys" | "locks" | "results";
+const VALID_TABS: readonly TabId[] = ["overview", "ballot", "keys", "locks", "results"];
+
+function getInitialUrlState(): { tab: TabId; electionId: string } {
+  if (typeof window === "undefined") return { tab: "overview", electionId: "" };
+  const params = new URLSearchParams(window.location.search);
+  const rawTab = params.get("tab") as TabId | null;
+  const tab: TabId = rawTab && VALID_TABS.includes(rawTab) ? rawTab : "overview";
+  const electionId = (params.get("election") ?? "").trim();
+  return { tab, electionId };
+}
 
 function getInitialDarkMode(): boolean {
   if (typeof window === "undefined") return true;
@@ -78,6 +88,7 @@ function getInitialDarkMode(): boolean {
 
 export function App() {
   const [isDark, setIsDark] = useState<boolean>(getInitialDarkMode);
+  const initialUrl = getInitialUrlState();
 
   const [user, setUser] = useState<User | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -86,12 +97,12 @@ export function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [activeTab, setActiveTab] = useState<TabId>(initialUrl.tab);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
 
   const [elections, setElections] = useState<Election[]>([]);
-  const [selectedElectionId, setSelectedElectionId] = useState<string>("");
+  const [selectedElectionId, setSelectedElectionId] = useState<string>(initialUrl.electionId);
   const [closedNotice, setClosedNotice] = useState<{ id: string; title: string } | null>(null);
 
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
@@ -104,6 +115,19 @@ export function App() {
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", activeTab);
+    if (selectedElectionId) {
+      url.searchParams.set("election", selectedElectionId);
+    } else {
+      url.searchParams.delete("election");
+    }
+    window.history.replaceState(null, "", url.toString());
+  }, [activeTab, selectedElectionId]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);
@@ -191,6 +215,28 @@ export function App() {
       setLoadingData(true);
       setDataError(null);
       try {
+        const fetchAuditLogs = async () => {
+          try {
+            return await getDocs(
+              query(
+                collection(db!, "audit_logs"),
+                where("electionId", "==", selectedElectionId),
+                orderBy("createdAt", "desc"),
+                limit(200),
+              ),
+            );
+          } catch {
+            // Fallback while composite index (electionId ASC, createdAt DESC) is building
+            return await getDocs(
+              query(
+                collection(db!, "audit_logs"),
+                where("electionId", "==", selectedElectionId),
+                limit(200),
+              ),
+            );
+          }
+        };
+
         const [teamsSnap, positionsSnap, candidatesSnap, keysSnap, locksSnap, ballotsSnap, logsSnap] =
           await Promise.all([
             getDocs(collection(db, "elections", selectedElectionId, "teams")),
@@ -214,13 +260,7 @@ export function App() {
                 where("electionId", "==", selectedElectionId),
               ),
             ),
-            getDocs(
-              query(
-                collection(db, "audit_logs"),
-                where("electionId", "==", selectedElectionId),
-                limit(200),
-              ),
-            ),
+            fetchAuditLogs(),
           ]);
 
         const loadedTeams: Team[] = teamsSnap.docs
@@ -287,6 +327,11 @@ export function App() {
               voter_email: x.voterEmail ? String(x.voterEmail) : null,
               voter_name: x.voterName ? String(x.voterName) : null,
               revoked_reason: x.revokedReason ? String(x.revokedReason) : null,
+              expires_at: x.expiresAt ? toIso(x.expiresAt) : null,
+              ttl_seconds:
+                typeof x.ttlSeconds === "number" && Number.isFinite(x.ttlSeconds)
+                  ? x.ttlSeconds
+                  : null,
               created_at: toIso(x.createdAt),
             };
           })
@@ -355,6 +400,7 @@ export function App() {
             loadedBallots,
           ),
         );
+        setLastSyncedAt(new Date());
       } catch (err) {
         setDataError(
           err instanceof Error ? err.message : "Unable to load election data from Firestore.",
@@ -591,7 +637,9 @@ export function App() {
                   </h1>
                   <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-950/50 dark:text-emerald-300">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                    Live
+                    {lastSyncedAt
+                      ? `Synced ${lastSyncedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+                      : "Connected"}
                   </span>
                   {user.email && (
                     <span
@@ -604,7 +652,7 @@ export function App() {
                   )}
                 </div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-zinc-500 dark:text-zinc-400">
-                  Firebase Real-Time Governance
+                  Firebase Election Governance
                 </p>
               </div>
             </div>
@@ -704,7 +752,11 @@ export function App() {
                 (currentElection?.ends_at
                   ? new Date(currentElection.ends_at).getTime() <= Date.now()
                   : false);
-              const isLockedTab = (id === "ballot" || id === "keys") && isClosedOrEnded;
+              const isBallotFrozen =
+                Boolean(currentElection) &&
+                (currentElection?.status !== "draft" || isClosedOrEnded);
+              const isLockedTab =
+                (id === "ballot" && isBallotFrozen) || (id === "keys" && isClosedOrEnded);
               return (
                 <button
                   key={id}

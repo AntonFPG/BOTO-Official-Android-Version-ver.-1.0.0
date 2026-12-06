@@ -97,6 +97,23 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
     return () => clearTimeout(timer);
   }, [toast]);
 
+  useEffect(() => {
+    if (!selectedRow && !showClearAllModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (selectedRow && !submitting) {
+        setSelectedRow(null);
+        setReason("");
+        setModalError(null);
+      }
+      if (showClearAllModal && !clearingAll) {
+        setShowClearAllModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedRow, submitting, showClearAllModal, clearingAll]);
+
   const rows = useMemo<DeviceLockRow[]>(() => {
     if (!election) return [];
 
@@ -513,6 +530,9 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="remove-lock-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeConfirmModal();
+          }}
         >
           <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
             <div className="flex items-center justify-between border-b border-zinc-200/80 px-6 py-4 dark:border-zinc-800">
@@ -641,6 +661,11 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="clear-all-locks-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !clearingAll) {
+              setShowClearAllModal(false);
+            }
+          }}
         >
           <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
             <div className="flex items-center justify-between border-b border-zinc-200/80 px-6 py-4 dark:border-zinc-800">

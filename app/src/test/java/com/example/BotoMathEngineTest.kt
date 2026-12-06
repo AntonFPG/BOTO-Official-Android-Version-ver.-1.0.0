@@ -51,4 +51,57 @@ class BotoMathEngineTest {
         assertEquals(64, h1.length)
         assertEquals(h1, h2)
     }
+
+    @Test
+    fun computePositionResults_sanitizesDuplicateAndUnknownCandidatesAndScoresPartialBallots() {
+        val c1 = CandidateInfo(id = "c1", fullName = "Alice", sortOrder = 0)
+        val c2 = CandidateInfo(id = "c2", fullName = "Bob", sortOrder = 1)
+        val c3 = CandidateInfo(id = "c3", fullName = "Carol", sortOrder = 2)
+        val position = PositionInfo(
+            id = "pos1",
+            title = "President",
+            maxWinners = 1,
+            candidates = listOf(c1, c2, c3)
+        )
+
+        // Ballot 1 duplicates c1 and includes an unknown id; only [c1] should remain.
+        // Ballot 2 ranks only [c1, c2]; c3 is unranked and must lose pairwise to both c1 and c2.
+        val entries = listOf(
+            BallotEntryDoc(positionId = "pos1", abstain = false, rankedCandidateIds = listOf("c1", "c1", "unknown_x")),
+            BallotEntryDoc(positionId = "pos1", abstain = false, rankedCandidateIds = listOf("c1", "c2"))
+        )
+
+        val results = BotoMathEngine.computePositionResults(position, entries)
+        val byId = results.candidates.associateBy { it.candidateId }
+        assertEquals(2, results.validBallots)
+        assertEquals(2, byId.getValue("c1").comparative.pluralityVotes)
+        assertEquals(2.0, byId.getValue("c1").comparative.copelandScore, 1e-4)
+        assertEquals(0.0, byId.getValue("c3").comparative.copelandScore, 1e-4)
+        assertEquals(1, byId.getValue("c1").botoRank)
+    }
+
+    @Test
+    fun computePositionResults_marksExactTiesWithSharedRank() {
+        val c1 = CandidateInfo(id = "c1", fullName = "Alice", sortOrder = 0)
+        val c2 = CandidateInfo(id = "c2", fullName = "Bob", sortOrder = 1)
+        val position = PositionInfo(
+            id = "pos1",
+            title = "President",
+            maxWinners = 1,
+            candidates = listOf(c1, c2)
+        )
+
+        val entries = listOf(
+            BallotEntryDoc(positionId = "pos1", abstain = false, rankedCandidateIds = listOf("c1", "c2")),
+            BallotEntryDoc(positionId = "pos1", abstain = false, rankedCandidateIds = listOf("c2", "c1"))
+        )
+
+        val results = BotoMathEngine.computePositionResults(position, entries)
+        assertEquals(2, results.candidates.size)
+        assertTrue(results.candidates[0].isTied)
+        assertTrue(results.candidates[1].isTied)
+        assertEquals(1, results.candidates[0].botoRank)
+        assertEquals(1, results.candidates[1].botoRank)
+    }
 }
+

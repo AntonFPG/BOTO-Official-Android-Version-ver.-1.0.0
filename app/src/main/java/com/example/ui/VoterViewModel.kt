@@ -1,8 +1,10 @@
 package com.example.ui
 
 import android.util.Log
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.FirebaseVoterRepository
 import com.example.model.BallotPositionSubmission
 import com.example.model.BoothContextResponse
@@ -72,11 +74,69 @@ data class VoterUiState(
 class VoterViewModel(
     private val repository: FirebaseVoterRepository,
     private val currentUserId: String,
-    signedInEmail: String?
+    signedInEmail: String?,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(VoterUiState(signedInEmail = signedInEmail))
     val uiState: StateFlow<VoterUiState> = _uiState.asStateFlow()
+
+    private fun persistDraftState(
+        electionId: String?,
+        stepIndex: Int,
+        drafts: Map<String, PositionBallotDraft>
+    ) {
+        if (electionId.isNullOrBlank()) return
+        savedStateHandle[KEY_DRAFT_ELECTION_ID] = electionId
+        savedStateHandle[KEY_DRAFT_STEP_INDEX] = stepIndex
+        val encoded = drafts.entries.joinToString("\n") { (posId, draft) ->
+            val flag = if (draft.isAbstain) "1" else "0"
+            val ids = draft.rankedCandidateIds.joinToString(",")
+            "$posId|$flag|$ids"
+        }
+        savedStateHandle[KEY_DRAFTS_ENCODED] = encoded
+    }
+
+    private fun clearPersistedDrafts() {
+        savedStateHandle.remove<String>(KEY_DRAFT_ELECTION_ID)
+        savedStateHandle.remove<Int>(KEY_DRAFT_STEP_INDEX)
+        savedStateHandle.remove<String>(KEY_DRAFTS_ENCODED)
+    }
+
+    private fun restorePersistedDrafts(
+        electionId: String,
+        positions: List<PositionInfo>
+    ): Pair<Int, Map<String, PositionBallotDraft>> {
+        val savedElectionId = savedStateHandle.get<String>(KEY_DRAFT_ELECTION_ID)
+        if (savedElectionId != electionId) {
+            return 0 to positions.associate { pos ->
+                pos.id to (_uiState.value.draftsByPosition[pos.id] ?: PositionBallotDraft())
+            }
+        }
+        val raw = savedStateHandle.get<String>(KEY_DRAFTS_ENCODED).orEmpty()
+        val parsed = mutableMapOf<String, PositionBallotDraft>()
+        raw.lineSequence().filter { it.isNotBlank() }.forEach { line ->
+            val parts = line.split("|", limit = 3)
+            if (parts.size == 3) {
+                val posId = parts[0]
+                val isAbstain = parts[1] == "1"
+                val ids = if (parts[2].isBlank()) emptyList() else parts[2].split(",").filter { it.isNotBlank() }
+                parsed[posId] = PositionBallotDraft(isAbstain = isAbstain, rankedCandidateIds = ids)
+            }
+        }
+        val validDrafts = positions.associate { pos ->
+            val validCandidateIds = pos.candidates.map { it.id }.toSet()
+            val candidateDraft = parsed[pos.id] ?: _uiState.value.draftsByPosition[pos.id] ?: PositionBallotDraft()
+            val cleanedIds = candidateDraft.rankedCandidateIds.filter { it in validCandidateIds }.distinct()
+            pos.id to PositionBallotDraft(
+                isAbstain = candidateDraft.isAbstain,
+                rankedCandidateIds = if (candidateDraft.isAbstain) emptyList() else cleanedIds
+            )
+        }
+        val maxStep = (positions.size - 1).coerceAtLeast(0)
+        val restoredStep = (savedStateHandle.get<Int>(KEY_DRAFT_STEP_INDEX) ?: 0).coerceIn(0, maxStep)
+        return restoredStep to validDrafts
+    }
 
     init {
         restoreClaimedSession()
@@ -408,10 +468,15 @@ class VoterViewModel(
             return
         }
 
-        Log.d("VoterViewModel", "Applying booth context destination=$nextDestination positions=${ctx.positions.size}")
+        if (BuildConfig.DEBUG) {
+            Log.d("VoterViewModel", "Applying booth context destination=$nextDestination positions=${ctx.positions.size}")
+        }
 
-        val initialDrafts = ctx.positions.associate { pos ->
-            pos.id to (_uiState.value.draftsByPosition[pos.id] ?: PositionBallotDraft())
+        val (restoredStep, initialDrafts) = if (nextDestination == VoterDestination.BALLOT) {
+            restorePersistedDrafts(election.id, ctx.positions)
+        } else {
+            clearPersistedDrafts()
+            0 to emptyMap()
         }
 
         _uiState.update {
@@ -425,7 +490,7 @@ class VoterViewModel(
                 election = election,
                 positions = ctx.positions,
                 serverOffsetMs = offset,
-                currentStepIndex = 0,
+                currentStepIndex = restoredStep,
                 draftsByPosition = initialDrafts,
                 showReviewSheet = false,
                 ballotError = null
@@ -447,8 +512,31 @@ class VoterViewModel(
                 updatedList.add(candidateId)
             }
             val nextDraft = PositionBallotDraft(isAbstain = false, rankedCandidateIds = updatedList)
+            val nextDrafts = state.draftsByPosition + (positionId to nextDraft)
+            persistDraftState(state.election?.id, state.currentStepIndex, nextDrafts)
             state.copy(
-                draftsByPosition = state.draftsByPosition + (positionId to nextDraft),
+                draftsByPosition = nextDrafts,
+                ballotError = null
+            )
+        }
+    }
+
+    fun moveCandidateRank(positionId: String, candidateId: String, delta: Int) {
+        if (delta == 0) return
+        _uiState.update { state ->
+            val current = state.draftsByPosition[positionId] ?: return@update state
+            val list = current.rankedCandidateIds.toMutableList()
+            val fromIndex = list.indexOf(candidateId)
+            if (fromIndex < 0) return@update state
+            val toIndex = (fromIndex + delta).coerceIn(0, list.lastIndex)
+            if (toIndex == fromIndex) return@update state
+            list.removeAt(fromIndex)
+            list.add(toIndex, candidateId)
+            val nextDraft = PositionBallotDraft(isAbstain = false, rankedCandidateIds = list)
+            val nextDrafts = state.draftsByPosition + (positionId to nextDraft)
+            persistDraftState(state.election?.id, state.currentStepIndex, nextDrafts)
+            state.copy(
+                draftsByPosition = nextDrafts,
                 ballotError = null
             )
         }
@@ -462,8 +550,10 @@ class VoterViewModel(
             } else {
                 PositionBallotDraft(isAbstain = true, rankedCandidateIds = emptyList())
             }
+            val nextDrafts = state.draftsByPosition + (positionId to nextDraft)
+            persistDraftState(state.election?.id, state.currentStepIndex, nextDrafts)
             state.copy(
-                draftsByPosition = state.draftsByPosition + (positionId to nextDraft),
+                draftsByPosition = nextDrafts,
                 ballotError = null
             )
         }
@@ -471,8 +561,10 @@ class VoterViewModel(
 
     fun clearPositionRanks(positionId: String) {
         _uiState.update { state ->
+            val nextDrafts = state.draftsByPosition + (positionId to PositionBallotDraft())
+            persistDraftState(state.election?.id, state.currentStepIndex, nextDrafts)
             state.copy(
-                draftsByPosition = state.draftsByPosition + (positionId to PositionBallotDraft()),
+                draftsByPosition = nextDrafts,
                 ballotError = null
             )
         }
@@ -480,7 +572,9 @@ class VoterViewModel(
 
     fun goToPreviousStep() {
         _uiState.update { state ->
-            state.copy(currentStepIndex = (state.currentStepIndex - 1).coerceAtLeast(0), ballotError = null)
+            val nextStep = (state.currentStepIndex - 1).coerceAtLeast(0)
+            persistDraftState(state.election?.id, nextStep, state.draftsByPosition)
+            state.copy(currentStepIndex = nextStep, ballotError = null)
         }
     }
 
@@ -500,7 +594,9 @@ class VoterViewModel(
 
         if (state.currentStepIndex < state.positions.lastIndex) {
             _uiState.update {
-                it.copy(currentStepIndex = it.currentStepIndex + 1, ballotError = null)
+                val nextStep = it.currentStepIndex + 1
+                persistDraftState(it.election?.id, nextStep, it.draftsByPosition)
+                it.copy(currentStepIndex = nextStep, ballotError = null)
             }
         } else {
             val allComplete = state.positions.all { pos ->
@@ -594,6 +690,7 @@ class VoterViewModel(
                         return@fold
                     }
 
+                    clearPersistedDrafts()
                     _uiState.update {
                         it.copy(
                             isSubmittingBallot = false,
@@ -713,5 +810,11 @@ class VoterViewModel(
             }
             state.copy(expandedBreakdownPositions = next)
         }
+    }
+
+    private companion object {
+        const val KEY_DRAFT_ELECTION_ID = "draft_election_id"
+        const val KEY_DRAFT_STEP_INDEX = "draft_step_index"
+        const val KEY_DRAFTS_ENCODED = "drafts_encoded"
     }
 }

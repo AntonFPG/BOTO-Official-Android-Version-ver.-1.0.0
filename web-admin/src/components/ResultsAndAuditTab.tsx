@@ -12,6 +12,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { DEFAULT_BOTO_WEIGHTS, simulateWeightsOnResults } from "../lib/botoEngine";
+import { sanitizeCsvCell } from "../lib/firebase";
 import type {
   AuditLogEntry,
   BotoWeights,
@@ -74,10 +75,10 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
       for (const c of pos.candidates) {
         rows.push(
           [
-            `"${pos.title.replace(/"/g, '""')}"`,
+            sanitizeCsvCell(pos.title),
             c.boto_rank,
-            `"${c.full_name.replace(/"/g, '""')}"`,
-            `"${(c.team?.short_code ?? "Independent").replace(/"/g, '""')}"`,
+            sanitizeCsvCell(c.full_name),
+            sanitizeCsvCell(c.team?.short_code ?? "Independent"),
             c.boto_score.toFixed(4),
             c.raw_indicators.mss.toFixed(4),
             c.raw_indicators.cs.toFixed(4),
@@ -301,19 +302,38 @@ export const ResultsAndAuditTab: React.FC<ResultsAndAuditTabProps> = ({
                   </div>
                 ))}
               </div>
-              <p className="mt-2.5 text-xs text-zinc-500 dark:text-zinc-400">
-                Simulated weight sum:{" "}
-                <span
-                  className={`font-mono font-bold tabular-nums ${
-                    Math.abs(simSum - 1) <= 0.001
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-amber-600 dark:text-amber-400"
-                  }`}
-                >
-                  {simSum.toFixed(2)}
-                </span>{" "}
-                (normalize to 1.00 for canonical BOTO scale)
-              </p>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                <p>
+                  Simulated weight sum:{" "}
+                  <span
+                    className={`font-mono font-bold tabular-nums ${
+                      Math.abs(simSum - 1) <= 0.001
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-amber-600 dark:text-amber-400"
+                    }`}
+                  >
+                    {simSum.toFixed(2)}
+                  </span>{" "}
+                  (normalize to 1.00 for canonical BOTO scale)
+                </p>
+                {Math.abs(simSum - 1) > 0.001 && simSum > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const round2 = (n: number) => Math.round(n * 100) / 100;
+                      const mss = round2(activeWeights.mss / simSum);
+                      const cs = round2(activeWeights.cs / simSum);
+                      const pss = round2(activeWeights.pss / simSum);
+                      const wcs = round2(activeWeights.wcs / simSum);
+                      const wri = Math.max(0, round2(1 - (mss + cs + pss + wcs)));
+                      setSimWeights({ mss, cs, pss, wcs, wri });
+                    }}
+                    className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/50 dark:text-amber-300 dark:hover:bg-amber-950/80"
+                  >
+                    Normalize to 1.00
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Per-Position Official BOTO Tables + Comparative Methods */}
@@ -489,6 +509,11 @@ const PositionResultCard: React.FC<{
                     {isWinner && (
                       <span className="ml-1.5 rounded border border-emerald-200 bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-950/70 dark:text-emerald-300">
                         WIN
+                      </span>
+                    )}
+                    {c.is_tied && position.valid_ballots > 0 && (
+                      <span className="ml-1.5 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/70 dark:text-amber-300">
+                        TIED
                       </span>
                     )}
                   </td>

@@ -8,7 +8,6 @@ import {
   serverTimestamp,
   updateDoc,
   where,
-  writeBatch,
 } from "firebase/firestore";
 import {
   CheckCircle2,
@@ -28,10 +27,12 @@ import {
   History,
 } from "lucide-react";
 import {
+  commitChunkedOps,
   db,
   formatFirebaseError,
   logAdminEvent,
   softDeleteElectionSpark,
+  type BatchOp,
 } from "../lib/firebase";
 import type { AdminOverviewResponse, Election, ElectionStatus } from "../types/election";
 
@@ -82,6 +83,17 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     setDeleteReason("");
     setDeleteError(null);
   }, [election?.id, election?.results_window_minutes]);
+
+  useEffect(() => {
+    if (!showDeleteModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !deleting) {
+        setShowDeleteModal(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showDeleteModal, deleting]);
 
   if (!election) {
     return (
@@ -160,7 +172,6 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           : Promise.resolve(null),
       ]);
 
-      const batch = writeBatch(db);
       const nowMinusSkew = Timestamp.fromDate(new Date(Date.now() - 5000));
       const electionPatch: {
         status: ElectionStatus;
@@ -180,22 +191,38 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         electionPatch.endsAt = nowMinusSkew;
       }
 
-      batch.update(doc(db, "elections", election.id), electionPatch);
-
+      const ops: BatchOp[] = [];
       teamsSnap.docs.forEach((d) =>
-        batch.update(d.ref, { electionStatus: nextStatus, updatedAt: serverTimestamp() }),
+        ops.push((b) =>
+          b.update(d.ref, { electionStatus: nextStatus, updatedAt: serverTimestamp() }),
+        ),
       );
       posSnap.docs.forEach((d) =>
-        batch.update(d.ref, { electionStatus: nextStatus, updatedAt: serverTimestamp() }),
+        ops.push((b) =>
+          b.update(d.ref, { electionStatus: nextStatus, updatedAt: serverTimestamp() }),
+        ),
       );
       candSnap.docs.forEach((d) =>
-        batch.update(d.ref, { electionStatus: nextStatus, updatedAt: serverTimestamp() }),
+        ops.push((b) =>
+          b.update(d.ref, { electionStatus: nextStatus, updatedAt: serverTimestamp() }),
+        ),
       );
       ballotsSnap?.docs.forEach((d) =>
-        batch.update(d.ref, { unlocksAt: nowMinusSkew }),
+        ops.push((b) => b.update(d.ref, { unlocksAt: nowMinusSkew })),
       );
 
-      await batch.commit();
+      // Update parent election status in the final chunk (or first if closing)
+      const electionRef = doc(db, "elections", election.id);
+      if (nextStatus === "closed") {
+        // Flip election to closed first so no new ballots arrive while unlocking existing ballots
+        await updateDoc(electionRef, electionPatch);
+        if (ops.length > 0) {
+          await commitChunkedOps(db, ops, 400);
+        }
+      } else {
+        ops.push((b) => b.update(electionRef, electionPatch));
+        await commitChunkedOps(db, ops, 400);
+      }
       await logAdminEvent(election.id, `ELECTION_STATUS_${nextStatus.toUpperCase()}`, {
         previousStatus: election.status,
       });
@@ -483,7 +510,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           icon={<KeyRound className="h-4 w-4 text-zinc-700 dark:text-zinc-300" />}
           label="Active / Scanned Keys"
           value={String(counts?.scanned_keys ?? 0)}
-          sub={`${counts?.unused_keys ?? 0} unused passes`}
+          sub={
+            (counts?.expired_keys ?? 0) > 0
+              ? `${counts?.unused_keys ?? 0} unused • ${counts?.expired_keys ?? 0} expired`
+              : `${counts?.unused_keys ?? 0} unused passes`
+          }
         />
         <KpiCard
           icon={<Users className="h-4 w-4 text-zinc-700 dark:text-zinc-300" />}
@@ -591,6 +622,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-election-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleting) {
+              setShowDeleteModal(false);
+            }
+          }}
         >
           <div className="w-full max-w-md rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
             <div className="flex items-center justify-between border-b border-zinc-200/80 px-6 py-4 dark:border-zinc-800">

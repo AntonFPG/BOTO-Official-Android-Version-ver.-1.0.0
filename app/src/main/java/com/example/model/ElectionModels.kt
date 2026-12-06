@@ -89,6 +89,8 @@ data class VoterKeyDoc(
     val voterEmail: String? = null,
     val voterName: String? = null,
     val revokedReason: String? = null,
+    val expiresAt: Timestamp? = null,
+    val ttlSeconds: Long? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -191,7 +193,8 @@ data class VoterStatusInfo(
     val receiptCode: String? = null,
     val deviceHash: String? = null,
     val resetPending: Boolean = false,
-    val resultsEndedAt: String? = null
+    val resultsEndedAt: String? = null,
+    val expiresAt: String? = null
 )
 
 data class BoothContextResponse(
@@ -245,6 +248,7 @@ data class CandidateResult(
     val weightedIndicators: RawIndicators = RawIndicators(),
     val botoScore: Double = 0.0,
     val botoRank: Int = 1,
+    val isTied: Boolean = false,
     val comparative: ComparativeMetrics = ComparativeMetrics()
 )
 

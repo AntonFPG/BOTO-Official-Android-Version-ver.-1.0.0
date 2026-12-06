@@ -2,7 +2,9 @@ package com.example.data
 
 import android.content.Context
 import android.util.Log
+import com.example.BuildConfig
 import com.example.R
+import com.example.ui.util.TimeUtils
 import com.example.model.BallotPositionSubmission
 import com.example.model.BallotSubmissionDoc
 import com.example.model.BoothContextResponse
@@ -48,7 +50,6 @@ import java.util.UUID
 class FirebaseVoterRepository(
     private val db: FirebaseFirestore,
     private val deviceHashProvider: () -> String,
-    private val localLockUidReader: (String) -> String? = { null },
     private val localLockWriter: (String, String) -> Unit = { _, _ -> },
     private val auth: FirebaseAuth = Firebase.auth,
     private val rebindDeviceCaller: (suspend (String, String) -> Result<Unit>)? = null,
@@ -63,7 +64,6 @@ class FirebaseVoterRepository(
     ) : this(
         db = db,
         deviceHashProvider = { deviceIdentityProvider.getDeviceHash() },
-        localLockUidReader = { electionId -> deviceIdentityProvider.getLockedVoterUid(electionId) },
         localLockWriter = { electionId, uid -> deviceIdentityProvider.recordLockedVoterUid(electionId, uid) },
         auth = Firebase.auth,
         rebindDeviceCaller = null,
@@ -364,7 +364,9 @@ class FirebaseVoterRepository(
         return try {
             val uid = requireUserId()
             val myDeviceHash = deviceHashProvider()
-            Log.d("VoterAuth", "Verifying key hash=${keyHash.take(12)}... source=$source uid=$uid")
+            if (BuildConfig.DEBUG) {
+                Log.d("VoterAuth", "Verifying key hash=${keyHash.take(12)}... source=$source uid=$uid")
+            }
 
             // Check server-side device hold before reading or claiming any voter key
             val holdResult = checkDeviceHold(uid)
@@ -543,9 +545,34 @@ class FirebaseVoterRepository(
                 )
             }
 
-            val nowMs = System.currentTimeMillis()
+            val nowMs = serverTimeProvider() ?: System.currentTimeMillis()
             val endsAtMs = electionDoc.endsAt?.toDate()?.time
             val isDeadlinePassed = electionDoc.status == "closed" || (endsAtMs != null && nowMs >= endsAtMs)
+
+            // Per-QR expiration applies ONLY to unscanned passes. Once registered/scanned by a voter,
+            // the pass remains valid until the election itself closes (endsAt).
+            if (keyDoc.status == "unused") {
+                val keyExpiresAtMs = keyDoc.expiresAt?.toDate()?.time
+                if (keyExpiresAtMs != null && nowMs >= keyExpiresAtMs) {
+                    val formattedExpiry = TimeUtils.formatFriendlyTimestamp(keyDoc.expiresAt.toIsoString())
+                    return Result.success(
+                        BoothContextResponse(
+                            ok = false,
+                            code = "KEY_EXPIRED",
+                            message = "This QR pass expired at $formattedExpiry. Ask an election commissioner for a new pass."
+                        )
+                    )
+                }
+                if (isDeadlinePassed) {
+                    return Result.success(
+                        BoothContextResponse(
+                            ok = false,
+                            code = "POLLS_CLOSED",
+                            message = "Polls have closed for this election. Unscanned QR passes can no longer be used."
+                        )
+                    )
+                }
+            }
 
             if (keyDoc.status == "unused" && !isDeadlinePassed && electionDoc.status == "active") {
                 currentPath = "$keyPath (claim batch)"
@@ -583,7 +610,9 @@ class FirebaseVoterRepository(
                     )
                 }.await()
                 keyDoc = keyDoc.copy(status = "scanned", scannedByUid = uid, deviceHash = myDeviceHash)
-                Log.d("VoterAuth", "Claimed voter key $keyPath for election=${keyDoc.electionId}")
+                if (BuildConfig.DEBUG) {
+                    Log.d("VoterAuth", "Claimed voter key $keyPath for election=${keyDoc.electionId}")
+                }
             }
 
             loadBoothContext(keyDoc = keyDoc, preloadedElection = electionDoc)
@@ -591,9 +620,40 @@ class FirebaseVoterRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, currentOp, currentPath)
-            val friendly = when ((e as? FirebaseFirestoreException)?.code) {
+            val fbEx = e as? FirebaseFirestoreException
+            if (fbEx?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                val refreshedKey = runCatching {
+                    db.collection("voter_keys").document(keyHash).get(Source.SERVER).await()
+                        .toObject(VoterKeyDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                }.getOrNull()
+                if (refreshedKey != null) {
+                    if (refreshedKey.status == "revoked") {
+                        return Result.success(
+                            BoothContextResponse(
+                                ok = false,
+                                code = "KEY_REVOKED",
+                                message = refreshedKey.revokedReason?.takeIf { it.isNotBlank() }
+                                    ?: "This voter key has been revoked by an administrator."
+                            )
+                        )
+                    }
+                    val expiresAtMs = refreshedKey.expiresAt?.toDate()?.time
+                    val serverNowMs = serverTimeProvider() ?: System.currentTimeMillis()
+                    if (refreshedKey.status == "unused" && expiresAtMs != null && serverNowMs >= expiresAtMs) {
+                        val formattedExpiry = TimeUtils.formatFriendlyTimestamp(refreshedKey.expiresAt.toIsoString())
+                        return Result.success(
+                            BoothContextResponse(
+                                ok = false,
+                                code = "KEY_EXPIRED",
+                                message = "This QR pass expired at $formattedExpiry. Ask an election commissioner for a new pass."
+                            )
+                        )
+                    }
+                }
+            }
+            val friendly = when (fbEx?.code) {
                 FirebaseFirestoreException.Code.PERMISSION_DENIED ->
-                    "Verification blocked by server security rules (device or voter already bound, or polls closed)."
+                    "Verification blocked by server security rules (pass expired, revoked, device/voter bound, or polls closed)."
                 FirebaseFirestoreException.Code.UNAVAILABLE ->
                     "Network unavailable while verifying voter pass. Connect to the internet and try again."
                 else -> e.localizedMessage ?: "Unable to verify voter key."
@@ -778,10 +838,12 @@ class FirebaseVoterRepository(
                     )
                 }
 
-            Log.d(
-                "VoterAuth",
-                "Loaded booth context election=$electionId status=$effectiveStatus positions=${positions.size}"
-            )
+            if (BuildConfig.DEBUG) {
+                Log.d(
+                    "VoterAuth",
+                    "Loaded booth context election=$electionId status=$effectiveStatus positions=${positions.size}"
+                )
+            }
 
             val serverNowTs = serverTimeProvider()?.let { Timestamp(Date(it)) } ?: Timestamp.now()
             val electionInfo = electionDoc.toElectionInfo(serverNowTs.toDate().time)
@@ -793,7 +855,8 @@ class FirebaseVoterRepository(
                 votedAt = keyDoc.votedAt.toIsoStringOrNull(),
                 receiptCode = keyDoc.receiptCode,
                 deviceHash = resolvedDeviceHash,
-                resetPending = resolvedResetPending
+                resetPending = resolvedResetPending,
+                expiresAt = keyDoc.expiresAt.toIsoStringOrNull()
             )
 
             Result.success(
@@ -1212,26 +1275,29 @@ class FirebaseVoterRepository(
                     )
                 }
 
-            val allEntriesByPos = submissions
-                .flatMap { it.entries }
-                .groupBy { it.positionId }
+            val (positionResults, teamStandings) = withContext(Dispatchers.Default) {
+                val allEntriesByPos = submissions
+                    .flatMap { sub -> sub.entries.distinctBy { it.positionId } }
+                    .groupBy { it.positionId }
 
-            val positionResults = positions.map { pos ->
-                BotoMathEngine.computePositionResults(
-                    position = pos,
-                    positionEntries = allEntriesByPos[pos.id].orEmpty(),
-                    weights = electionInfo.weights
-                )
+                val computedPositions = positions.map { pos ->
+                    BotoMathEngine.computePositionResults(
+                        position = pos,
+                        positionEntries = allEntriesByPos[pos.id].orEmpty(),
+                        weights = electionInfo.weights
+                    )
+                }
+
+                val computedTeams = BotoMathEngine.computeTeamStandings(teams, computedPositions)
+                computedPositions to computedTeams
             }
-
-            val teamStandings = BotoMathEngine.computeTeamStandings(teams, positionResults)
             val ballotsCast = submissions.size
 
             Result.success(
                 OfficialResultsResponse(
                     ok = true,
                     unlocked = true,
-                    serverNow = Timestamp.now().toIsoString(),
+                    serverNow = serverNowTs.toIsoString(),
                     endsAt = electionInfo.endsAt,
                     electionTitle = electionInfo.title,
                     election = electionInfo,

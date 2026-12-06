@@ -73,3 +73,14 @@ fun parseSafeTeamColor(hex: String?, fallback: Color): Color {
         fallback
     }
 }
+
+fun maskEmailForDisplay(email: String?): String? {
+    val trimmed = email?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    val atIndex = trimmed.indexOf('@')
+    if (atIndex <= 0) {
+        return if (trimmed.length <= 6) "${trimmed.take(2)}••••" else "${trimmed.take(6)}••••"
+    }
+    val local = trimmed.substring(0, atIndex)
+    val visible = local.take(6)
+    return "$visible••••"
+}

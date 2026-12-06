@@ -17,6 +17,31 @@ import type {
   VoterKeyRecord,
 } from "../types/election";
 
+/**
+ * Canonical per-QR expiration check:
+ * - Redeemed ("voted") or manually "revoked" keys never transition to expired.
+ * - Already-registered ("scanned") keys DO NOT expire from the per-QR timer while voting;
+ *   they only expire once the election itself ends or closes.
+ * - Unscanned ("unused") keys expire at their per-QR expires_at (or when the election closes).
+ */
+export function isVoterKeyExpired(
+  key: Pick<VoterKeyRecord, "status" | "expires_at">,
+  election: Pick<Election, "status" | "ends_at" | "deleted_at">,
+  nowMs: number = Date.now(),
+): boolean {
+  if (key.status === "voted" || key.status === "revoked") return false;
+  const electionEnded =
+    Boolean(election.deleted_at) ||
+    election.status === "closed" ||
+    election.status === "archived" ||
+    nowMs >= new Date(election.ends_at).getTime();
+  if (electionEnded) return true;
+  if (key.status === "unused" && key.expires_at) {
+    return nowMs >= new Date(key.expires_at).getTime();
+  }
+  return false;
+}
+
 export function buildAdminOverview(
   election: Election,
   teams: Team[],
@@ -25,8 +50,14 @@ export function buildAdminOverview(
   voterKeys: VoterKeyRecord[],
   auditLogs: AuditLogEntry[],
 ): AdminOverviewResponse {
-  const unused = voterKeys.filter((k) => k.status === "unused").length;
-  const scanned = voterKeys.filter((k) => k.status === "scanned").length;
+  const nowMs = Date.now();
+  const expired = voterKeys.filter((k) => isVoterKeyExpired(k, election, nowMs)).length;
+  const unused = voterKeys.filter(
+    (k) => k.status === "unused" && !isVoterKeyExpired(k, election, nowMs),
+  ).length;
+  const scanned = voterKeys.filter(
+    (k) => k.status === "scanned" && !isVoterKeyExpired(k, election, nowMs),
+  ).length;
   const voted = voterKeys.filter((k) => k.status === "voted").length;
   const revoked = voterKeys.filter((k) => k.status === "revoked").length;
   const anomalies = auditLogs.filter((l) => l.event_type.startsWith("ANOMALY_")).length;
@@ -50,6 +81,7 @@ export function buildAdminOverview(
       scanned_keys: scanned,
       voted_keys: voted,
       revoked_keys: revoked,
+      expired_keys: expired,
       anomalies,
     },
   };
@@ -79,13 +111,27 @@ export function buildOfficialResults(
       .filter((c) => c.position_id === pos.id)
       .sort((a, b) => a.sort_order - b.sort_order);
 
-    const posEntries = submissions.flatMap((s) =>
-      s.entries.filter((e) => e.positionId === pos.id),
-    );
+    // Anti-ballot-stuffing: accept at most ONE entry per position per ballot submission
+    const posEntries = submissions
+      .map((s) => s.entries.find((e) => e.positionId === pos.id))
+      .filter((e): e is NonNullable<typeof e> => Boolean(e));
+
+    const validCandIds = new Set(posCands.map((c) => c.id));
     const abstentions = posEntries.filter((e) => e.abstain).length;
     const rankedBallots = posEntries
       .filter((e) => !e.abstain && e.rankedCandidateIds.length > 0)
-      .map((e) => e.rankedCandidateIds);
+      .map((e) => {
+        const seen = new Set<string>();
+        const cleaned: string[] = [];
+        for (const cid of e.rankedCandidateIds) {
+          if (validCandIds.has(cid) && !seen.has(cid)) {
+            seen.add(cid);
+            cleaned.push(cid);
+          }
+        }
+        return cleaned;
+      })
+      .filter((b) => b.length > 0);
 
     const computed = computeBotoFromBallots(
       posCands.map((c) => ({ id: c.id, full_name: c.full_name, sort_order: c.sort_order })),
@@ -114,6 +160,7 @@ export function buildOfficialResults(
         weighted_indicators: row.weighted_indicators,
         boto_score: row.boto_score,
         boto_rank: row.boto_rank,
+        is_tied: row.is_tied,
         comparative: {
           plurality_votes: row.plurality_votes,
           borda_score: row.borda_score,

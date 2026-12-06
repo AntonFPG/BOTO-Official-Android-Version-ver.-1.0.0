@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { Flag, ListOrdered, UserPlus, Trash2, Lock, Pencil } from "lucide-react";
-import { db, logAdminEvent, makeId } from "../lib/firebase";
+import { commitChunkedOps, db, logAdminEvent, makeId, type BatchOp } from "../lib/firebase";
 import type { Candidate, Election, Position, Team } from "../types/election";
 
 interface BallotSetupTabProps {
@@ -76,11 +76,13 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
     );
   }
 
-  const isLocked =
+  const isClosedOrEnded =
     Boolean(election.deleted_at) ||
     election.status === "closed" ||
     election.status === "archived" ||
     new Date(election.ends_at).getTime() <= Date.now();
+  const isActiveFrozen = !isClosedOrEnded && election.status === "active";
+  const isLocked = election.status !== "draft" || isClosedOrEnded;
 
   const startEditTeam = (team: Team) => {
     if (isLocked) return;
@@ -154,12 +156,33 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
 
   const deleteTeam = async (id: string) => {
     if (!db || isLocked) return;
-    await deleteDoc(doc(db, "elections", election.id, "teams", id));
-    await logAdminEvent(election.id, "TEAM_REMOVED", { teamId: id });
-    if (editingTeamId === id) {
-      cancelEditTeam();
+    setBusy(true);
+    setError(null);
+    try {
+      const affectedCandidates = candidates.filter((c) => c.team_id === id);
+      const ops: BatchOp[] = [
+        (b) => b.delete(doc(db!, "elections", election.id, "teams", id)),
+        ...affectedCandidates.map<BatchOp>((cand) => (b) =>
+          b.update(doc(db!, "elections", election.id, "candidates", cand.id), {
+            teamId: null,
+            updatedAt: serverTimestamp(),
+          }),
+        ),
+      ];
+      await commitChunkedOps(db, ops, 400);
+      await logAdminEvent(election.id, "TEAM_REMOVED", {
+        teamId: id,
+        unlinkedCandidates: affectedCandidates.length,
+      });
+      if (editingTeamId === id) {
+        cancelEditTeam();
+      }
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete team.");
+    } finally {
+      setBusy(false);
     }
-    onRefresh();
   };
 
   const startEditPosition = (pos: Position) => {
@@ -230,12 +253,30 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
 
   const deletePosition = async (id: string) => {
     if (!db || isLocked) return;
-    await deleteDoc(doc(db, "elections", election.id, "positions", id));
-    await logAdminEvent(election.id, "POSITION_REMOVED", { positionId: id });
-    if (editingPositionId === id) {
-      cancelEditPosition();
+    setBusy(true);
+    setError(null);
+    try {
+      const affectedCandidates = candidates.filter((c) => c.position_id === id);
+      const ops: BatchOp[] = [
+        ...affectedCandidates.map<BatchOp>((cand) => (b) =>
+          b.delete(doc(db!, "elections", election.id, "candidates", cand.id)),
+        ),
+        (b) => b.delete(doc(db!, "elections", election.id, "positions", id)),
+      ];
+      await commitChunkedOps(db, ops, 400);
+      await logAdminEvent(election.id, "POSITION_REMOVED", {
+        positionId: id,
+        removedCandidates: affectedCandidates.length,
+      });
+      if (editingPositionId === id) {
+        cancelEditPosition();
+      }
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not delete position.");
+    } finally {
+      setBusy(false);
     }
-    onRefresh();
   };
 
   const startEditCandidate = (cand: Candidate) => {
@@ -363,9 +404,15 @@ export const BallotSetupTab: React.FC<BallotSetupTabProps> = ({
             <Lock className="h-5 w-5" />
           </div>
           <div>
-            <div className="text-sm font-bold">Election Closed — Ballot Configuration Locked</div>
+            <div className="text-sm font-bold">
+              {isActiveFrozen
+                ? "Polls Open — Ballot Roster Frozen"
+                : "Election Closed — Ballot Configuration Locked"}
+            </div>
             <p className="mt-0.5 text-xs text-amber-800/80 dark:text-amber-200/80">
-              Voting has ended for {election.title}. Teams, positions, and candidates are archived in read-only mode to safeguard ballot and tally integrity.
+              {isActiveFrozen
+                ? `Polls are currently open for ${election.title}. Teams, positions, and candidates are frozen so every voter receives an identical ballot.`
+                : `Voting has ended for ${election.title}. Teams, positions, and candidates are archived in read-only mode to safeguard ballot and tally integrity.`}
             </p>
           </div>
         </div>

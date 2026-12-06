@@ -127,6 +127,14 @@ export const ElectionHistoryModal: React.FC<ElectionHistoryModalProps> = ({
     loadVoteCounts();
   }, [loadVoteCounts]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return historyElections;
@@ -146,6 +154,9 @@ export const ElectionHistoryModal: React.FC<ElectionHistoryModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="election-history-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="flex max-h-[85vh] w-full max-w-4xl flex-col rounded-2xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-[#111114]">
         <div className="flex items-center justify-between border-b border-zinc-200 px-6 py-4 dark:border-zinc-800">
