@@ -25,7 +25,6 @@ import {
 } from "lucide-react";
 import {
   auth,
-  BOOTSTRAPPED_ADMIN_EMAIL,
   checkIsAdmin,
   db,
   googleProvider,
@@ -507,9 +506,7 @@ export function App() {
                 <AlertCircle className="h-4 w-4" /> Commissioner Access Required
               </div>
               <p className="mt-1.5 leading-relaxed">
-                Signed in as <strong>{user.email}</strong>, which is not yet registered in{" "}
-                <code className="font-mono">/admins</code>. Sign in with{" "}
-                <code className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</code>.
+                This email is not an admin. Please sign in with an authorized administrator account.
               </p>
               <button
                 onClick={handleSignOut}
