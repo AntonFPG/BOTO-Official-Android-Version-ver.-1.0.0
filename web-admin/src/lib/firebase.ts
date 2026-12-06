@@ -512,6 +512,164 @@ export async function clearAllDeviceLocksSpark(payload: {
   return { count: Math.max(locksSnap.size, holdsSnap.size, votersReset) };
 }
 
+export interface WipeInventory {
+  elections: number;
+  subcollectionDocs: number;
+  voterKeys: number;
+  ballots: number;
+  voteClaims: number;
+  deviceLocks: number;
+  deviceHolds: number;
+  auditLogs: number;
+  totalDocs: number;
+}
+
+/**
+ * Scans all election-related Firestore collections so an admin can review exact
+ * document counts before running a permanent fresh-start wipe. Never reads or
+ * modifies the `admins` collection.
+ */
+export async function inspectWipeInventorySpark(): Promise<WipeInventory> {
+  if (!db || !auth?.currentUser) {
+    throw new Error("Please sign in as an administrator before inspecting database records.");
+  }
+  const database = db;
+  const [electionsSnap, keysSnap, ballotsSnap, claimsSnap, locksSnap, holdsSnap, logsSnap] =
+    await Promise.all([
+      getDocs(collection(database, "elections")),
+      getDocs(collection(database, "voter_keys")),
+      getDocs(collection(database, "ballot_submissions")),
+      getDocs(collection(database, "vote_claims")),
+      getDocs(collection(database, "device_locks")),
+      getDocs(collection(database, "device_holds")),
+      getDocs(collection(database, "audit_logs")),
+    ]);
+
+  let subcollectionDocs = 0;
+  for (const elDoc of electionsSnap.docs) {
+    const [teamsSnap, positionsSnap, candidatesSnap] = await Promise.all([
+      getDocs(collection(database, "elections", elDoc.id, "teams")),
+      getDocs(collection(database, "elections", elDoc.id, "positions")),
+      getDocs(collection(database, "elections", elDoc.id, "candidates")),
+    ]);
+    subcollectionDocs += teamsSnap.size + positionsSnap.size + candidatesSnap.size;
+  }
+
+  const totalDocs =
+    electionsSnap.size +
+    subcollectionDocs +
+    keysSnap.size +
+    ballotsSnap.size +
+    claimsSnap.size +
+    locksSnap.size +
+    holdsSnap.size +
+    logsSnap.size;
+
+  return {
+    elections: electionsSnap.size,
+    subcollectionDocs,
+    voterKeys: keysSnap.size,
+    ballots: ballotsSnap.size,
+    voteClaims: claimsSnap.size,
+    deviceLocks: locksSnap.size,
+    deviceHolds: holdsSnap.size,
+    auditLogs: logsSnap.size,
+    totalDocs,
+  };
+}
+
+/**
+ * Permanently deletes all election data (subcollections first, then dependent
+ * top-level collections, then parent elections) in sequential 400-op batches.
+ * Preserves the `admins` collection untouched.
+ */
+export async function wipeAllElectionDataSpark(
+  onProgress?: (stage: string) => void,
+): Promise<WipeInventory> {
+  if (!db || !auth?.currentUser) {
+    throw new Error("Please sign in as an administrator before wiping election data.");
+  }
+  const database = db;
+
+  onProgress?.("Scanning elections and subcollections…");
+  const electionsSnap = await getDocs(collection(database, "elections"));
+
+  const subOps: BatchOp[] = [];
+  for (const elDoc of electionsSnap.docs) {
+    const [teamsSnap, positionsSnap, candidatesSnap] = await Promise.all([
+      getDocs(collection(database, "elections", elDoc.id, "teams")),
+      getDocs(collection(database, "elections", elDoc.id, "positions")),
+      getDocs(collection(database, "elections", elDoc.id, "candidates")),
+    ]);
+    for (const d of candidatesSnap.docs) subOps.push((b) => b.delete(d.ref));
+    for (const d of positionsSnap.docs) subOps.push((b) => b.delete(d.ref));
+    for (const d of teamsSnap.docs) subOps.push((b) => b.delete(d.ref));
+  }
+
+  if (subOps.length > 0) {
+    onProgress?.(`Clearing ${subOps.length} teams, positions, and candidates…`);
+    await commitChunkedOps(database, subOps, 400);
+  }
+
+  onProgress?.("Clearing voter keys, ballots, and vote claims…");
+  const [keysSnap, ballotsSnap, claimsSnap] = await Promise.all([
+    getDocs(collection(database, "voter_keys")),
+    getDocs(collection(database, "ballot_submissions")),
+    getDocs(collection(database, "vote_claims")),
+  ]);
+  const votingOps: BatchOp[] = [
+    ...keysSnap.docs.map((d): BatchOp => (b) => b.delete(d.ref)),
+    ...ballotsSnap.docs.map((d): BatchOp => (b) => b.delete(d.ref)),
+    ...claimsSnap.docs.map((d): BatchOp => (b) => b.delete(d.ref)),
+  ];
+  if (votingOps.length > 0) {
+    await commitChunkedOps(database, votingOps, 400);
+  }
+
+  onProgress?.("Clearing device locks, device holds, and audit logs…");
+  const [locksSnap, holdsSnap, logsSnap] = await Promise.all([
+    getDocs(collection(database, "device_locks")),
+    getDocs(collection(database, "device_holds")),
+    getDocs(collection(database, "audit_logs")),
+  ]);
+  const telemetryOps: BatchOp[] = [
+    ...locksSnap.docs.map((d): BatchOp => (b) => b.delete(d.ref)),
+    ...holdsSnap.docs.map((d): BatchOp => (b) => b.delete(d.ref)),
+    ...logsSnap.docs.map((d): BatchOp => (b) => b.delete(d.ref)),
+  ];
+  if (telemetryOps.length > 0) {
+    await commitChunkedOps(database, telemetryOps, 400);
+  }
+
+  if (electionsSnap.docs.length > 0) {
+    onProgress?.(`Removing ${electionsSnap.size} election document${electionsSnap.size === 1 ? "" : "s"}…`);
+    const electionOps: BatchOp[] = electionsSnap.docs.map((d) => (b) => b.delete(d.ref));
+    await commitChunkedOps(database, electionOps, 400);
+  }
+
+  const totalDocs =
+    electionsSnap.size +
+    subOps.length +
+    keysSnap.size +
+    ballotsSnap.size +
+    claimsSnap.size +
+    locksSnap.size +
+    holdsSnap.size +
+    logsSnap.size;
+
+  return {
+    elections: electionsSnap.size,
+    subcollectionDocs: subOps.length,
+    voterKeys: keysSnap.size,
+    ballots: ballotsSnap.size,
+    voteClaims: claimsSnap.size,
+    deviceLocks: locksSnap.size,
+    deviceHolds: holdsSnap.size,
+    auditLogs: logsSnap.size,
+    totalDocs,
+  };
+}
+
 export function toIso(val: unknown): string {
   if (val instanceof Timestamp) {
     return val.toDate().toISOString();

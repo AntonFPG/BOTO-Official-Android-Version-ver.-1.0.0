@@ -326,7 +326,7 @@ service cloud.firestore {
                          )
                        );
 
-      allow delete: if isAdmin() && isValidId(electionId) && existing().status == 'draft';
+      allow delete: if isAdmin() && isValidId(electionId);
 
       match /teams/{teamId} {
         allow get: if isSignedIn() &&
@@ -369,8 +369,7 @@ service cloud.firestore {
 
         allow delete: if isAdmin() &&
                          isValidId(electionId) &&
-                         isValidId(teamId) &&
-                         get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft';
+                         isValidId(teamId);
       }
 
       match /positions/{positionId} {
@@ -414,8 +413,7 @@ service cloud.firestore {
 
         allow delete: if isAdmin() &&
                          isValidId(electionId) &&
-                         isValidId(positionId) &&
-                         get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft';
+                         isValidId(positionId);
       }
 
       match /candidates/{candidateId} {
@@ -459,8 +457,7 @@ service cloud.firestore {
 
         allow delete: if isAdmin() &&
                          isValidId(electionId) &&
-                         isValidId(candidateId) &&
-                         get(/databases/$(database)/documents/elections/$(electionId)).data.status == 'draft';
+                         isValidId(candidateId);
       }
     }
 
@@ -581,7 +578,7 @@ service cloud.firestore {
                          canVoterRebindVoterKey(incoming(), existing(), existing().electionId, request.auth.uid)
                        );
 
-      allow delete: if false;
+      allow delete: if isAdmin() && isValidKeyHash(keyHash);
     }
 
     match /vote_claims/{claimId} {
@@ -665,7 +662,7 @@ service cloud.firestore {
                           incoming().diff(existing()).affectedKeys().hasOnly(['resultsEndedAt']))
                        );
 
-      allow delete: if false;
+      allow delete: if isAdmin() && isValidCompositeId(claimId);
     }
 
     match /device_locks/{lockId} {
@@ -784,7 +781,7 @@ service cloud.firestore {
                        incoming().submittedAt == existing().submittedAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly(['unlocksAt']);
 
-      allow delete: if false;
+      allow delete: if isAdmin() && isValidCompositeId(ballotId);
     }
 
     match /audit_logs/{logId} {
@@ -804,7 +801,8 @@ service cloud.firestore {
                           incoming().eventType in ['VOTER_KEY_SCANNED', 'BALLOT_CAST', 'ANOMALY_BLOCKED', 'device_rebound_after_reset', 'results_ended_early'])
                        );
 
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(logId);
     }
   }
 }

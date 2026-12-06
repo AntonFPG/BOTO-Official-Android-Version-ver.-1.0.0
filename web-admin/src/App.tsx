@@ -41,6 +41,7 @@ import {
   ElectionHistoryModal,
   isHistoricalElection,
 } from "./components/ElectionHistoryModal";
+import { ResetAllDataModal } from "./components/ResetAllDataModal";
 import { OverviewTab } from "./components/OverviewTab";
 import { BallotSetupTab } from "./components/BallotSetupTab";
 import { VoterKeysTab } from "./components/VoterKeysTab";
@@ -100,6 +101,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<TabId>(initialUrl.tab);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [showResetModal, setShowResetModal] = useState(false);
 
   const [elections, setElections] = useState<Election[]>([]);
   const [selectedElectionId, setSelectedElectionId] = useState<string>(initialUrl.electionId);
@@ -441,6 +443,23 @@ export function App() {
     setClosedNotice({ id: closedId, title: closedTitle });
   };
 
+  const handleAllDataWiped = async () => {
+    setElections([]);
+    setSelectedElectionId("");
+    setOverview(null);
+    setTeams([]);
+    setPositions([]);
+    setCandidates([]);
+    setVoterKeys([]);
+    setDeviceLocks([]);
+    setResults(null);
+    setAuditLogs([]);
+    setClosedNotice(null);
+    setDataError(null);
+    setActiveTab("overview");
+    await loadElections();
+  };
+
   const handleGoogleSignIn = async () => {
     if (!auth) return;
     setSigningIn(true);
@@ -723,6 +742,17 @@ export function App() {
               </button>
 
               <button
+                type="button"
+                onClick={() => setShowResetModal(true)}
+                title="Reset All Election Data"
+                aria-label="Reset All Election Data"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-red-200 bg-red-50/70 px-3 text-xs font-semibold text-red-700 transition hover:bg-red-100 dark:border-red-500/30 dark:bg-red-950/35 dark:text-red-300 dark:hover:bg-red-950/70"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Reset Data</span>
+              </button>
+
+              <button
                 onClick={handleSignOut}
                 title="Sign Out"
                 aria-label="Sign Out"
@@ -937,7 +967,18 @@ export function App() {
             setClosedNotice(null);
             setActiveTab("overview");
           }}
+          onOpenResetModal={() => {
+            setShowHistoryModal(false);
+            setShowResetModal(true);
+          }}
           onClose={() => setShowHistoryModal(false)}
+        />
+      )}
+
+      {showResetModal && (
+        <ResetAllDataModal
+          onClose={() => setShowResetModal(false)}
+          onWiped={handleAllDataWiped}
         />
       )}
 

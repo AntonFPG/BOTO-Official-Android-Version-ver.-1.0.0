@@ -1587,7 +1587,7 @@ test("Active election freezes candidates/positions/weights and ballot rules reje
     })
   );
 
-  // 2. Admin CANNOT add, edit content, or delete candidates while election is active
+  // 2. Admin CANNOT add or edit candidate content while election is active; non-admin cannot delete
   await assertFails(
     adminDb.collection("elections").doc("elec_1").collection("candidates").doc("cand_new").set({
       electionId: "elec_1",
@@ -1607,7 +1607,7 @@ test("Active election freezes candidates/positions/weights and ballot rules reje
     })
   );
   await assertFails(
-    adminDb.collection("elections").doc("elec_1").collection("candidates").doc("cand_1").delete()
+    voterADb.collection("elections").doc("elec_1").collection("candidates").doc("cand_1").delete()
   );
 
   // 3. Admin CAN still sync denormalized electionStatus when closing polls
@@ -1661,6 +1661,92 @@ test("Active election freezes candidates/positions/weights and ballot rules reje
   });
   await assertFails(badBallotBatch.commit());
 });
+
+test("Admin factory reset purge: admin can delete all election collections while non-admin deletes are denied", async () => {
+  const { keyHash, endsAt } = await seedElectionFixture({ electionStatus: "active" });
+  const past = new Date(Date.now() - 60_000);
+  const deviceHash = sha256("boto-device-v1:purge_test_dev");
+
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("elections").doc("elec_1").collection("teams").doc("team_1").set({
+      electionId: "elec_1",
+      electionStatus: "active",
+      name: "Unity",
+      shortCode: "UNI",
+      colorHex: "#2563EB",
+      tagline: "",
+      sortOrder: 0,
+      createdAt: past,
+      updatedAt: past,
+    });
+    await db.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`).set({
+      electionId: "elec_1",
+      uid: VOTER_A_UID,
+      keyHash,
+      deviceHash,
+      createdAt: past,
+    });
+    await db.collection("device_locks").doc(`elec_1_${deviceHash}`).set({
+      electionId: "elec_1",
+      uid: VOTER_A_UID,
+      keyHash,
+      deviceHash,
+      createdAt: past,
+    });
+    await db.collection("device_holds").doc(deviceHash).set({
+      uid: VOTER_A_UID,
+      electionId: "elec_1",
+      holdUntil: new Date(endsAt.getTime() + 1440 * 60_000),
+      active: true,
+      updatedAt: past,
+    });
+    await db.collection("ballot_submissions").doc(`elec_1_${VOTER_A_UID}`).set({
+      electionId: "elec_1",
+      unlocksAt: endsAt,
+      entries: [{ positionId: "pos_1", abstain: false, rankedCandidateIds: ["cand_1"] }],
+      submittedAt: past,
+    });
+    await db.collection("audit_logs").doc("log_purge_1").set({
+      electionId: "elec_1",
+      actorType: "admin",
+      actorUid: ADMIN_UID,
+      eventType: "ELECTION_CREATED",
+      details: {},
+      createdAt: past,
+    });
+  });
+
+  const adminDb = testEnv
+    .authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL, email_verified: true })
+    .firestore();
+  const voterDb = testEnv.authenticatedContext(VOTER_A_UID).firestore();
+
+  // Non-admin voter is DENIED deleting every collection
+  await assertFails(voterDb.collection("elections").doc("elec_1").collection("candidates").doc("cand_1").delete());
+  await assertFails(voterDb.collection("elections").doc("elec_1").collection("positions").doc("pos_1").delete());
+  await assertFails(voterDb.collection("elections").doc("elec_1").collection("teams").doc("team_1").delete());
+  await assertFails(voterDb.collection("voter_keys").doc(keyHash).delete());
+  await assertFails(voterDb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`).delete());
+  await assertFails(voterDb.collection("device_locks").doc(`elec_1_${deviceHash}`).delete());
+  await assertFails(voterDb.collection("device_holds").doc(deviceHash).delete());
+  await assertFails(voterDb.collection("ballot_submissions").doc(`elec_1_${VOTER_A_UID}`).delete());
+  await assertFails(voterDb.collection("audit_logs").doc("log_purge_1").delete());
+  await assertFails(voterDb.collection("elections").doc("elec_1").delete());
+
+  // Verified admin CAN purge child-to-parent across all election collections
+  await assertSucceeds(adminDb.collection("elections").doc("elec_1").collection("candidates").doc("cand_1").delete());
+  await assertSucceeds(adminDb.collection("elections").doc("elec_1").collection("positions").doc("pos_1").delete());
+  await assertSucceeds(adminDb.collection("elections").doc("elec_1").collection("teams").doc("team_1").delete());
+  await assertSucceeds(adminDb.collection("voter_keys").doc(keyHash).delete());
+  await assertSucceeds(adminDb.collection("vote_claims").doc(`elec_1_${VOTER_A_UID}`).delete());
+  await assertSucceeds(adminDb.collection("device_locks").doc(`elec_1_${deviceHash}`).delete());
+  await assertSucceeds(adminDb.collection("device_holds").doc(deviceHash).delete());
+  await assertSucceeds(adminDb.collection("ballot_submissions").doc(`elec_1_${VOTER_A_UID}`).delete());
+  await assertSucceeds(adminDb.collection("audit_logs").doc("log_purge_1").delete());
+  await assertSucceeds(adminDb.collection("elections").doc("elec_1").delete());
+});
+
 
 
 
