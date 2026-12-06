@@ -721,10 +721,10 @@ export function App() {
           </div>
 
           {/* Tier 2: Election Context Switcher Bar (Left) & Isolated Destructive Action (Right) */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-200/60 bg-zinc-50/70 px-4 py-3 sm:px-6 dark:border-white/[0.06] dark:bg-white/[0.02]">
-            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 border-t border-zinc-200/60 bg-zinc-50/70 px-4 py-3 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-6 dark:border-white/[0.06] dark:bg-white/[0.02]">
+            <div className="contents sm:flex sm:min-w-0 sm:flex-1 sm:flex-wrap sm:items-center sm:gap-2.5">
               {(comboboxElections.length > 0 || isViewingHistoryElection) && (
-                <div className="relative w-full sm:w-auto sm:min-w-[330px] sm:max-w-[460px]">
+                <div className="relative col-span-2 w-full sm:w-auto sm:min-w-[330px] sm:max-w-[460px]">
                   <select
                     value={selectedElectionId}
                     onChange={(e) => {
@@ -755,9 +755,9 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShowHistoryModal(true)}
-                className="boto-inset-raised inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-zinc-700 ring-1 ring-zinc-950/[0.06] transition hover:bg-zinc-100 dark:text-zinc-200 dark:ring-white/[0.07] dark:hover:bg-zinc-800"
+                className="boto-inset-raised inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-semibold text-zinc-700 ring-1 ring-zinc-950/[0.06] transition hover:bg-zinc-100 max-sm:order-2 max-sm:w-full max-sm:px-3.5 dark:text-zinc-200 dark:ring-white/[0.07] dark:hover:bg-zinc-800"
               >
-                <History className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+                <History className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
                 <span>History</span>
                 {historyCount > 0 && (
                   <span className="rounded-full bg-zinc-200/80 px-2 py-0.5 font-mono text-[11px] font-bold text-zinc-700 tabular-nums dark:bg-zinc-700/80 dark:text-zinc-200">
@@ -769,21 +769,21 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShowCreateModal(true)}
-                className="boto-btn-primary inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold"
+                className="boto-btn-primary inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 text-sm font-semibold max-sm:order-1 max-sm:col-span-2 max-sm:w-full"
               >
-                <Plus className="h-4 w-4" /> New Election
+                <Plus className="h-4 w-4 shrink-0" /> New Election
               </button>
             </div>
 
-            <div className="flex items-center sm:border-l sm:border-zinc-200/70 sm:pl-4 dark:sm:border-white/[0.07]">
+            <div className="flex items-center max-sm:order-3 sm:border-l sm:border-zinc-200/70 sm:pl-4 dark:sm:border-white/[0.07]">
               <button
                 type="button"
                 onClick={() => setShowResetModal(true)}
                 title="Reset All Election Data"
                 aria-label="Reset All Election Data"
-                className="inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-medium text-zinc-500 transition hover:bg-red-500/10 hover:text-red-700 dark:text-zinc-400 dark:hover:bg-red-500/15 dark:hover:text-red-300"
+                className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-3.5 text-sm font-medium text-zinc-500 transition hover:bg-red-500/10 hover:text-red-700 max-sm:w-full max-sm:bg-red-500/[0.08] max-sm:text-red-600 max-sm:ring-1 max-sm:ring-red-500/15 dark:text-zinc-400 dark:hover:bg-red-500/15 dark:hover:text-red-300 max-sm:dark:bg-red-500/10 max-sm:dark:text-red-400 max-sm:dark:ring-red-400/15"
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-4 w-4 shrink-0" />
                 <span>Reset Data</span>
               </button>
             </div>
