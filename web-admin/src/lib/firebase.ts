@@ -511,6 +511,34 @@ export function generatePlaintextVoterKey(): string {
   return `BOTO-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
 }
 
+/**
+ * Masks an email address for display while keeping only the first 6 characters
+ * visible in plain text and obscuring the remainder. Never mutates raw values.
+ */
+export function maskEmail(
+  email: string | null | undefined,
+  visibleChars = 6,
+): string {
+  const trimmed = (email ?? "").trim();
+  if (!trimmed) return "—";
+  const shown = trimmed.slice(0, visibleChars);
+  const hiddenLen = Math.max(4, Math.min(8, trimmed.length - shown.length));
+  return `${shown}${"•".repeat(hiddenLen)}`;
+}
+
+/**
+ * Masks a voter key (or stored key prefix) for display, obscuring the trailing
+ * 4 characters/digits without altering the underlying key hash or prefix.
+ */
+export function maskVoterKey(keyOrPrefix: string | null | undefined): string {
+  const trimmed = (keyOrPrefix ?? "").trim();
+  if (!trimmed) return "—";
+  if (trimmed.length > 10) {
+    return `${trimmed.slice(0, -4)}••••`;
+  }
+  return `${trimmed}••••`;
+}
+
 export async function checkIsAdmin(
   uid: string,
   email: string | null,

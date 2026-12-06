@@ -22,6 +22,7 @@ import {
   Trash2,
   Sun,
   Moon,
+  Mail,
 } from "lucide-react";
 import {
   auth,
@@ -29,6 +30,7 @@ import {
   db,
   googleProvider,
   isFirebaseConfigured,
+  maskEmail,
   toIso,
 } from "./lib/firebase";
 import { buildAdminOverview, buildOfficialResults } from "./lib/resultsComputer";
@@ -618,6 +620,16 @@ export function App() {
               >
                 <Plus className="h-4 w-4" /> New Election
               </button>
+
+              {user.email && (
+                <div
+                  className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1.5 font-mono text-xs font-medium text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300"
+                  aria-label="Signed-in administrator email"
+                >
+                  <Mail className="h-3.5 w-3.5 text-zinc-400 dark:text-zinc-500" />
+                  <span>{maskEmail(user.email)}</span>
+                </div>
+              )}
 
               <button
                 type="button"

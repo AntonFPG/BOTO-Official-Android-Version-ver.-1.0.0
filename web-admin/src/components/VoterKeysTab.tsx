@@ -16,6 +16,7 @@ import {
   db,
   generatePlaintextVoterKey,
   logAdminEvent,
+  maskVoterKey,
   sha256Hex,
 } from "../lib/firebase";
 import type {
@@ -378,7 +379,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                     className="transition hover:bg-zinc-50 dark:hover:bg-zinc-900/60"
                   >
                     <td className="py-2.5 pr-4 font-mono text-xs font-bold text-zinc-950 tabular-nums dark:text-zinc-100">
-                      {k.key_prefix}••••
+                      {maskVoterKey(k.key_prefix)}
                     </td>
                     <td className="py-2.5 pr-4 text-xs text-zinc-700 dark:text-zinc-300">
                       {k.label_or_group}

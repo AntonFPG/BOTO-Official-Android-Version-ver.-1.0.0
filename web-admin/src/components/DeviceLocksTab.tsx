@@ -12,6 +12,8 @@ import {
 import {
   clearAllDeviceLocksSpark,
   formatFirebaseError,
+  maskEmail,
+  maskVoterKey,
   resetDeviceBindingSpark,
 } from "../lib/firebase";
 import type {
@@ -153,11 +155,11 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
       }
       if (!q) return true;
       return (
-        (row.voterName ?? "").toLowerCase().includes(q) ||
-        (row.voterEmail ?? "").toLowerCase().includes(q) ||
+        maskVoterKey(row.keyPrefix).toLowerCase().includes(q) ||
+        row.keyPrefix.toLowerCase().includes(q) ||
+        (row.voterEmail ? maskEmail(row.voterEmail).toLowerCase().includes(q) : false) ||
         row.voterUid.toLowerCase().includes(q) ||
         row.labelOrGroup.toLowerCase().includes(q) ||
-        row.keyPrefix.toLowerCase().includes(q) ||
         (row.deviceHashPrefix ?? "").toLowerCase().includes(q)
       );
     });
@@ -371,7 +373,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name, email, UID, group..."
+                placeholder="Search voter key, email, UID, group..."
                 className="w-full rounded-xl border border-zinc-300 py-2 pl-9 pr-3 text-xs focus:border-zinc-900 focus:outline-none sm:w-64 dark:border-zinc-700 dark:focus:border-zinc-300"
               />
             </div>
@@ -410,7 +412,7 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-zinc-200 font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:text-zinc-400">
-                  <th className="py-2.5 pr-4">Voter</th>
+                  <th className="py-2.5 pr-4">Voter Key</th>
                   <th className="py-2.5 pr-4">Key Status</th>
                   <th className="py-2.5 pr-4">Device Hash</th>
                   <th className="py-2.5 pr-4">Lock Status</th>
@@ -435,12 +437,17 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
                       className="transition hover:bg-zinc-50 dark:hover:bg-zinc-900/60"
                     >
                       <td className="py-3 pr-4">
-                        <div className="font-semibold text-zinc-950 dark:text-zinc-50">
-                          {row.voterName || row.voterEmail || row.labelOrGroup}
+                        <div className="font-mono font-semibold text-zinc-950 tabular-nums dark:text-zinc-50">
+                          {maskVoterKey(row.keyPrefix)}
                         </div>
                         <div className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-                          {row.voterEmail ? `${row.voterEmail} · ` : ""}
-                          <span className="font-mono">{row.keyPrefix}••••</span>
+                          {row.voterEmail ? (
+                            <>
+                              <span className="font-mono">{maskEmail(row.voterEmail)}</span>
+                              {" · "}
+                            </>
+                          ) : null}
+                          <span>{row.labelOrGroup}</span>
                           {" · "}
                           <span className="font-mono">{row.voterUid.slice(0, 10)}…</span>
                         </div>
@@ -543,21 +550,25 @@ export const DeviceLocksTab: React.FC<DeviceLocksTabProps> = ({
 
               <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5 text-xs dark:border-zinc-800 dark:bg-zinc-900/70">
                 <div className="flex justify-between gap-3">
-                  <span className="text-zinc-500 dark:text-zinc-400">Voter</span>
-                  <span className="text-right font-semibold text-zinc-950 dark:text-zinc-100">
-                    {selectedRow.voterName ||
-                      selectedRow.voterEmail ||
-                      `${selectedRow.labelOrGroup} (${selectedRow.keyPrefix}••••)`}
+                  <span className="text-zinc-500 dark:text-zinc-400">Voter Key</span>
+                  <span className="text-right font-mono font-semibold text-zinc-950 tabular-nums dark:text-zinc-100">
+                    {maskVoterKey(selectedRow.keyPrefix)}
                   </span>
                 </div>
                 {selectedRow.voterEmail && (
                   <div className="flex justify-between gap-3">
                     <span className="text-zinc-500 dark:text-zinc-400">Email</span>
                     <span className="text-right font-mono text-zinc-700 dark:text-zinc-300">
-                      {selectedRow.voterEmail}
+                      {maskEmail(selectedRow.voterEmail)}
                     </span>
                   </div>
                 )}
+                <div className="flex justify-between gap-3">
+                  <span className="text-zinc-500 dark:text-zinc-400">Group</span>
+                  <span className="text-right font-medium text-zinc-800 dark:text-zinc-200">
+                    {selectedRow.labelOrGroup}
+                  </span>
+                </div>
                 <div className="flex justify-between gap-3">
                   <span className="text-zinc-500 dark:text-zinc-400">Election</span>
                   <span className="text-right font-semibold text-zinc-800 dark:text-zinc-200">

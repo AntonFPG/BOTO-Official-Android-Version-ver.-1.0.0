@@ -111,7 +111,6 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     !isDeleted &&
     Boolean(readiness?.has_positions) &&
     Boolean(readiness?.has_candidates) &&
-    Boolean(readiness?.has_voter_keys) &&
     Boolean(readiness?.schedule_valid);
 
   const parsedWindowMinutes = Number(resultsWindowMinutes);
@@ -291,7 +290,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
     },
     {
       done: Boolean(readiness?.has_voter_keys),
-      label: "4. Generate & Print Voter QR Keys",
+      label: "4. Generate & Print Voter QR Keys (optional — can be added anytime)",
       actionLabel: "Provision Keys",
       tab: "keys" as const,
     },
@@ -489,7 +488,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
             Guided Launch Checklist
           </h3>
           <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Complete each step before opening polls to the Android Voter App.
+            Add positions and candidates to open polls. Voter QR keys can be generated before or after launch.
           </p>
           <div className="mt-4 space-y-2.5">
             {checklistItems.map((item) => (
