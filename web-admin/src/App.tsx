@@ -23,6 +23,8 @@ import {
   Sun,
   Moon,
   Mail,
+  Archive,
+  X,
 } from "lucide-react";
 import {
   auth,
@@ -90,6 +92,7 @@ export function App() {
 
   const [elections, setElections] = useState<Election[]>([]);
   const [selectedElectionId, setSelectedElectionId] = useState<string>("");
+  const [closedNotice, setClosedNotice] = useState<{ id: string; title: string } | null>(null);
 
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [teams, setTeams] = useState<Team[]>([]);
@@ -160,10 +163,10 @@ export function App() {
       };
     });
     setElections(list);
-    const nonDeleted = list.filter((e) => !e.deleted_at);
+    const activeElections = list.filter((e) => !isHistoricalElection(e));
     setSelectedElectionId((prev) => {
       if (prev && list.some((e) => e.id === prev)) return prev;
-      return nonDeleted[0]?.id ?? list[0]?.id ?? "";
+      return activeElections[0]?.id ?? "";
     });
     return list;
   }, [isAdmin]);
@@ -378,10 +381,18 @@ export function App() {
 
   const handleElectionDeleted = async (deletedId: string) => {
     const fresh = await loadElections();
-    const nextVisible = fresh.find((e) => e.id !== deletedId && !e.deleted_at);
-    setSelectedElectionId(nextVisible?.id ?? "");
+    const nextActive = fresh.find((e) => e.id !== deletedId && !isHistoricalElection(e));
+    setSelectedElectionId(nextActive?.id ?? "");
     setActiveTab("overview");
-    await loadElectionDetails(fresh);
+    setClosedNotice(null);
+  };
+
+  const handleElectionClosed = async (closedId: string, closedTitle: string) => {
+    const fresh = await loadElections();
+    const nextActive = fresh.find((e) => e.id !== closedId && !isHistoricalElection(e));
+    setSelectedElectionId(nextActive?.id ?? "");
+    setActiveTab("overview");
+    setClosedNotice({ id: closedId, title: closedTitle });
   };
 
   const handleGoogleSignIn = async () => {
@@ -548,7 +559,17 @@ export function App() {
   }
 
   const currentElection = elections.find((e) => e.id === selectedElectionId) ?? null;
-  const comboboxElections = elections.filter((e) => !e.deleted_at);
+  const comboboxElections = elections.filter((e) => !isHistoricalElection(e));
+  const isViewingHistoryElection = Boolean(
+    currentElection && isHistoricalElection(currentElection),
+  );
+  const currentHistoryLabel = currentElection?.deleted_at
+    ? "Deleted"
+    : currentElection?.status === "closed"
+    ? "Closed"
+    : currentElection?.status === "archived"
+    ? "Archived"
+    : "Ended";
   const historyCount = elections.filter(isHistoricalElection).length;
 
   return (
@@ -589,16 +610,19 @@ export function App() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {(comboboxElections.length > 0 || currentElection?.deleted_at) && (
+              {(comboboxElections.length > 0 || isViewingHistoryElection) && (
                 <select
                   value={selectedElectionId}
-                  onChange={(e) => setSelectedElectionId(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedElectionId(e.target.value);
+                    setClosedNotice(null);
+                  }}
                   aria-label="Select election"
                   className="max-w-[230px] rounded-full border border-zinc-300 bg-zinc-50 px-3.5 py-2 text-xs font-semibold text-zinc-800 transition focus:border-zinc-900 focus:outline-none sm:text-sm dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-300"
                 >
-                  {currentElection?.deleted_at && (
+                  {isViewingHistoryElection && currentElection && (
                     <option value={currentElection.id}>
-                      {currentElection.title} (Deleted — View Only)
+                      {currentElection.title} ({currentHistoryLabel} — History)
                     </option>
                   )}
                   {comboboxElections.map((el) => (
@@ -712,6 +736,40 @@ export function App() {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pb-12 pt-6 sm:px-6">
+        {closedNotice && (
+          <div
+            role="status"
+            className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-200"
+          >
+            <div className="flex items-center gap-2.5">
+              <Archive className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span>
+                <span className="font-semibold">{closedNotice.title}</span> was closed, results unlocked, and moved to Election History.
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setClosedNotice(null);
+                  setShowHistoryModal(true);
+                }}
+                className="rounded-xl border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-50 dark:border-emerald-500/30 dark:bg-zinc-900 dark:text-emerald-300 dark:hover:bg-emerald-950/60"
+              >
+                View in History
+              </button>
+              <button
+                type="button"
+                onClick={() => setClosedNotice(null)}
+                className="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100 dark:text-emerald-300 dark:hover:bg-emerald-900/50"
+                aria-label="Dismiss closed election notice"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {currentElection?.deleted_at && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900 dark:border-red-500/30 dark:bg-red-950/40 dark:text-red-200">
             <div className="flex items-center gap-2.5">
@@ -724,15 +782,36 @@ export function App() {
                 </span>
               </div>
             </div>
-            {comboboxElections.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setSelectedElectionId(comboboxElections[0].id)}
-                className="rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-500/30 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950/60"
-              >
-                Return to Active Elections
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setSelectedElectionId(comboboxElections[0]?.id ?? "")}
+              className="rounded-xl border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-500/30 dark:bg-zinc-900 dark:text-red-300 dark:hover:bg-red-950/60"
+            >
+              {comboboxElections.length > 0 ? "Return to Active Elections" : "Exit Archive View"}
+            </button>
+          </div>
+        )}
+
+        {isViewingHistoryElection && currentElection && !currentElection.deleted_at && (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-zinc-200 bg-white px-4 py-3 text-sm text-zinc-900 dark:border-zinc-800 dark:bg-[#111114] dark:text-zinc-100">
+            <div className="flex items-center gap-2.5">
+              <History className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+              <div>
+                <span className="font-bold">
+                  {currentHistoryLabel} Election (Viewing from History)
+                </span>
+                <span className="ml-2 text-xs text-zinc-500 dark:text-zinc-400">
+                  Removed from active selection · Results and audit logs remain inspectable.
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedElectionId(comboboxElections[0]?.id ?? "")}
+              className="rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              {comboboxElections.length > 0 ? "Return to Active Elections" : "Exit History View"}
+            </button>
           </div>
         )}
 
@@ -741,10 +820,13 @@ export function App() {
             election={currentElection}
             overview={overview}
             ballotsCount={results?.overview.ballots_cast ?? overview?.counts.voted_keys ?? 0}
+            historyCount={historyCount}
             onNavigateTab={setActiveTab}
             onRefresh={handleRefreshAll}
             onOpenCreateModal={() => setShowCreateModal(true)}
+            onOpenHistoryModal={() => setShowHistoryModal(true)}
             onDeleted={handleElectionDeleted}
+            onClosed={handleElectionClosed}
           />
         )}
 
@@ -800,6 +882,7 @@ export function App() {
           selectedElectionId={selectedElectionId}
           onSelectElection={(id) => {
             setSelectedElectionId(id);
+            setClosedNotice(null);
             setActiveTab("overview");
           }}
           onClose={() => setShowHistoryModal(false)}
@@ -808,10 +891,11 @@ export function App() {
 
       {showCreateModal && (
         <CreateElectionModal
-          existingElections={comboboxElections}
+          existingElections={elections.filter((e) => !e.deleted_at)}
           onClose={() => setShowCreateModal(false)}
           onCreated={async (newId) => {
             setShowCreateModal(false);
+            setClosedNotice(null);
             setSelectedElectionId(newId);
             setActiveTab("ballot");
             await handleRefreshAll();

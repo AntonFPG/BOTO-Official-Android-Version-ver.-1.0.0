@@ -25,6 +25,7 @@ import {
   X,
   Save,
   Sliders,
+  History,
 } from "lucide-react";
 import {
   db,
@@ -38,20 +39,26 @@ interface OverviewTabProps {
   election: Election | null;
   overview: AdminOverviewResponse | null;
   ballotsCount: number;
+  historyCount: number;
   onNavigateTab: (tab: "overview" | "ballot" | "keys" | "results") => void;
   onRefresh: () => void;
   onOpenCreateModal: () => void;
+  onOpenHistoryModal: () => void;
   onDeleted: (electionId: string) => Promise<void> | void;
+  onClosed: (electionId: string, electionTitle: string) => Promise<void> | void;
 }
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({
   election,
   overview,
   ballotsCount,
+  historyCount,
   onNavigateTab,
   onRefresh,
   onOpenCreateModal,
+  onOpenHistoryModal,
   onDeleted,
+  onClosed,
 }) => {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [resultsWindowMinutes, setResultsWindowMinutes] = useState("1440");
@@ -83,17 +90,31 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
           <Vote className="h-6 w-6" />
         </div>
         <h2 className="mt-4 text-xl font-bold text-zinc-950 dark:text-zinc-50">
-          No Election Selected
+          {historyCount > 0 ? "No Active Elections" : "No Election Selected"}
         </h2>
         <p className="mx-auto mt-2 max-w-md text-sm text-zinc-500 dark:text-zinc-400">
-          Create your first BOTO election to configure teams, positions, candidates, and printable voter QR passes.
+          {historyCount > 0
+            ? "Create a new BOTO election or open Election History to inspect closed and archived elections."
+            : "Create your first BOTO election to configure teams, positions, candidates, and printable voter QR passes."}
         </p>
-        <button
-          onClick={onOpenCreateModal}
-          className="boto-btn-primary mt-6 rounded-full px-5 py-2.5 text-sm font-semibold"
-        >
-          + Create New Election
-        </button>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <button
+            onClick={onOpenCreateModal}
+            className="boto-btn-primary rounded-full px-5 py-2.5 text-sm font-semibold"
+          >
+            + Create New Election
+          </button>
+          {historyCount > 0 && (
+            <button
+              type="button"
+              onClick={onOpenHistoryModal}
+              className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-5 py-2.5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+            >
+              <History className="h-4 w-4 text-zinc-500 dark:text-zinc-400" />
+              View History ({historyCount})
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -178,11 +199,15 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
       await logAdminEvent(election.id, `ELECTION_STATUS_${nextStatus.toUpperCase()}`, {
         previousStatus: election.status,
       });
-      setFeedback({
-        type: "success",
-        message: `Election is now ${nextStatus.toUpperCase()}.`,
-      });
-      onRefresh();
+      if (nextStatus === "closed") {
+        await onClosed(election.id, election.title);
+      } else {
+        setFeedback({
+          type: "success",
+          message: `Election is now ${nextStatus.toUpperCase()}.`,
+        });
+        onRefresh();
+      }
     } catch (err) {
       setFeedback({
         type: "error",
