@@ -704,20 +704,14 @@ private fun QrScannerViewport(
             drawLine(reticleColor, Offset(right, bottom - corner), Offset(right, bottom), stroke, StrokeCap.Round)
         }
 
-        // Top-right scanner utility controls: Upload QR beside Flashlight toggle
-        Row(
+        // Top-right scanner utility controls: Upload QR directly below Flashlight toggle
+        Column(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            UploadQrCircleButton(
-                isDecoding = isDecodingQrImage,
-                enabled = !isBusy && !isDecodingQrImage,
-                onClick = onUploadQrClick
-            )
-
             Surface(
                 shape = CircleShape,
                 color = ScannerBackdrop.copy(alpha = 0.72f),
@@ -739,6 +733,12 @@ private fun QrScannerViewport(
                     )
                 }
             }
+
+            UploadQrCircleButton(
+                isDecoding = isDecodingQrImage,
+                enabled = !isBusy && !isDecodingQrImage,
+                onClick = onUploadQrClick
+            )
         }
 
         Surface(
