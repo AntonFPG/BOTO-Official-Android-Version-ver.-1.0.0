@@ -9,7 +9,7 @@
 
     <!-- Screen 1: QR Pass & Key Authentication -->
     <string name="auth_title">Voter Pass Scan</string>
-    <string name="auth_subtitle">Point your camera at your election QR pass or enter your key below</string>
+    <string name="auth_subtitle">Scan or upload your election QR pass, or enter your key below</string>
     <string name="auth_scanner_hint">Align QR code inside frame</string>
     <string name="auth_camera_permission_needed">Camera permission lets you scan your QR voter pass automatically.</string>
     <string name="auth_grant_camera">Enable Camera</string>
@@ -93,4 +93,11 @@
     <string name="results_copy_receipt">Copy Receipt</string>
     <string name="results_receipt_copied">Copied</string>
     <string name="results_tied_badge">TIED</string>
+    <string name="results_comparative_candidate_col">Candidate</string>
+    <string name="results_comparative_irv_winner">1st · Winner</string>
+    <string name="auth_upload_qr_button">Upload QR Image</string>
+    <string name="auth_upload_qr_cd">Upload QR code image</string>
+    <string name="auth_decoding_qr_image">Reading QR code…</string>
+    <string name="auth_upload_qr_not_found">No valid QR code found in the selected image.</string>
+    <string name="auth_upload_qr_read_error">Unable to read the selected image. Please try another photo.</string>
 </resources>

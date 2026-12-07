@@ -3,6 +3,8 @@ package com.example.ui.screens
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -949,7 +951,10 @@ private fun PositionResultsCard(
                     position.candidates.forEach { cand ->
                         CandidateBreakdownCard(candidate = cand)
                     }
-                    ComparativeSummaryStrip(candidates = position.candidates)
+                    ComparativeSummaryStrip(
+                        candidates = position.candidates,
+                        hasBallots = position.validBallots > 0
+                    )
                 }
             }
         }
@@ -1160,13 +1165,33 @@ private fun IndicatorBar(label: String, value: Double) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ComparativeSummaryStrip(candidates: List<CandidateResult>) {
+private fun ComparativeSummaryStrip(
+    candidates: List<CandidateResult>,
+    hasBallots: Boolean
+) {
     if (candidates.isEmpty()) return
     val pluralityWinner = candidates.maxByOrNull { it.comparative.pluralityVotes }?.fullName ?: "—"
     val bordaWinner = candidates.maxByOrNull { it.comparative.bordaScore }?.fullName ?: "—"
     val approvalWinner = candidates.maxByOrNull { it.comparative.approvalVotes }?.fullName ?: "—"
     val copelandWinner = candidates.maxByOrNull { it.comparative.copelandScore }?.fullName ?: "—"
     val irvWinner = candidates.firstOrNull { it.comparative.isIrvWinner }?.fullName ?: "—"
+
+    val pluralityRanks = remember(candidates, hasBallots) {
+        if (!hasBallots) emptyMap()
+        else computeCompetitionRanks(candidates) { it.comparative.pluralityVotes.toDouble() }
+    }
+    val bordaRanks = remember(candidates, hasBallots) {
+        if (!hasBallots) emptyMap()
+        else computeCompetitionRanks(candidates) { it.comparative.bordaScore }
+    }
+    val approvalRanks = remember(candidates, hasBallots) {
+        if (!hasBallots) emptyMap()
+        else computeCompetitionRanks(candidates) { it.comparative.approvalVotes.toDouble() }
+    }
+    val copelandRanks = remember(candidates, hasBallots) {
+        if (!hasBallots) emptyMap()
+        else computeCompetitionRanks(candidates) { it.comparative.copelandScore }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -1184,6 +1209,196 @@ private fun ComparativeSummaryStrip(candidates: List<CandidateResult>) {
             MethodPill("Copeland", copelandWinner)
             MethodPill("IRV", irvWinner)
         }
+
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            border = BorderStroke(
+                BotoDimens.BorderThin,
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+            )
+        ) {
+            val scrollState = rememberScrollState()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(scrollState)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ComparativeHeaderCell(
+                        text = stringResource(R.string.results_comparative_candidate_col),
+                        width = 112.dp,
+                        align = TextAlign.Start
+                    )
+                    ComparativeHeaderCell(text = "Plurality", width = 80.dp)
+                    ComparativeHeaderCell(text = "Borda", width = 80.dp)
+                    ComparativeHeaderCell(text = "Approval", width = 80.dp)
+                    ComparativeHeaderCell(text = "Copeland", width = 80.dp)
+                    ComparativeHeaderCell(text = "IRV", width = 92.dp)
+                }
+
+                HorizontalDivider(
+                    thickness = BotoDimens.BorderThin,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                )
+
+                candidates.forEachIndexed { idx, candidate ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = candidate.fullName,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.width(112.dp)
+                        )
+                        ComparativeValueCell(
+                            rank = pluralityRanks[candidate.candidateId],
+                            formattedValue = candidate.comparative.pluralityVotes.toString(),
+                            hasBallots = hasBallots,
+                            width = 80.dp
+                        )
+                        ComparativeValueCell(
+                            rank = bordaRanks[candidate.candidateId],
+                            formattedValue = formatCompactNumber(candidate.comparative.bordaScore),
+                            hasBallots = hasBallots,
+                            width = 80.dp
+                        )
+                        ComparativeValueCell(
+                            rank = approvalRanks[candidate.candidateId],
+                            formattedValue = candidate.comparative.approvalVotes.toString(),
+                            hasBallots = hasBallots,
+                            width = 80.dp
+                        )
+                        ComparativeValueCell(
+                            rank = copelandRanks[candidate.candidateId],
+                            formattedValue = formatCompactNumber(candidate.comparative.copelandScore),
+                            hasBallots = hasBallots,
+                            width = 80.dp
+                        )
+                        Text(
+                            text = if (candidate.comparative.isIrvWinner) {
+                                stringResource(R.string.results_comparative_irv_winner)
+                            } else {
+                                "—"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = MonoFontFamily,
+                                fontFeatureSettings = TABULAR_NUMERALS
+                            ),
+                            fontWeight = if (candidate.comparative.isIrvWinner) {
+                                FontWeight.Bold
+                            } else {
+                                FontWeight.Normal
+                            },
+                            color = if (candidate.comparative.isIrvWinner) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            textAlign = TextAlign.End,
+                            maxLines = 1,
+                            modifier = Modifier.width(92.dp)
+                        )
+                    }
+                    if (idx < candidates.lastIndex) {
+                        HorizontalDivider(
+                            thickness = BotoDimens.BorderThin,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComparativeHeaderCell(
+    text: String,
+    width: Dp,
+    align: TextAlign = TextAlign.End
+) {
+    Text(
+        text = text.uppercase(Locale.US),
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontFamily = MonoFontFamily
+        ),
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = align,
+        maxLines = 1,
+        modifier = Modifier.width(width)
+    )
+}
+
+@Composable
+private fun ComparativeValueCell(
+    rank: Int?,
+    formattedValue: String,
+    hasBallots: Boolean,
+    width: Dp
+) {
+    val label = if (hasBallots && rank != null) {
+        "${formatOrdinalRank(rank)} ($formattedValue)"
+    } else {
+        formattedValue
+    }
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontFamily = MonoFontFamily,
+            fontFeatureSettings = TABULAR_NUMERALS
+        ),
+        fontWeight = if (hasBallots && rank == 1) FontWeight.Bold else FontWeight.Medium,
+        color = if (hasBallots && rank == 1) {
+            MaterialTheme.colorScheme.secondary
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        modifier = Modifier.width(width)
+    )
+}
+
+private fun computeCompetitionRanks(
+    candidates: List<CandidateResult>,
+    scoreSelector: (CandidateResult) -> Double
+): Map<String, Int> {
+    return candidates.associate { candidate ->
+        val score = scoreSelector(candidate)
+        val strictlyHigher = candidates.count { scoreSelector(it) > score + 1e-9 }
+        candidate.candidateId to (1 + strictlyHigher)
+    }
+}
+
+private fun formatOrdinalRank(rank: Int): String {
+    val mod100 = rank % 100
+    if (mod100 in 11..13) return "${rank}th"
+    return when (rank % 10) {
+        1 -> "${rank}st"
+        2 -> "${rank}nd"
+        3 -> "${rank}rd"
+        else -> "${rank}th"
+    }
+}
+
+private fun formatCompactNumber(value: Double): String {
+    return if (value % 1.0 == 0.0) {
+        value.toInt().toString()
+    } else {
+        String.format(Locale.US, "%.1f", value)
     }
 }
 

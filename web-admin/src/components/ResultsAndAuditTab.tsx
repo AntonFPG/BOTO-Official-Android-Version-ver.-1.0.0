@@ -16,7 +16,9 @@ import { sanitizeCsvCell } from "../lib/firebase";
 import type {
   AuditLogEntry,
   BotoWeights,
+  CandidateResult,
   Election,
+  IrvRound,
   OfficialResultsResponse,
   PositionResults,
 } from "../types/election";
@@ -455,6 +457,39 @@ const PositionResultCard: React.FC<{
     return map;
   }, [position.candidates]);
 
+  const hasBallots = position.valid_ballots > 0;
+
+  const comparativeRanks = useMemo(() => {
+    if (!hasBallots) {
+      return {
+        plurality: new Map<string, number>(),
+        borda: new Map<string, number>(),
+        approval: new Map<string, number>(),
+        copeland: new Map<string, number>(),
+        irv: new Map<string, number>(),
+      };
+    }
+    return {
+      plurality: computeCompetitionRanks(
+        position.candidates,
+        (c) => c.comparative.plurality_votes,
+      ),
+      borda: computeCompetitionRanks(
+        position.candidates,
+        (c) => c.comparative.borda_score,
+      ),
+      approval: computeCompetitionRanks(
+        position.candidates,
+        (c) => c.comparative.approval_votes,
+      ),
+      copeland: computeCompetitionRanks(
+        position.candidates,
+        (c) => c.comparative.copeland_score,
+      ),
+      irv: computeIrvRanks(position.candidates, position.irv_rounds),
+    };
+  }, [hasBallots, position.candidates, position.irv_rounds]);
+
   return (
     <div className="boto-surface rounded-2xl p-6 sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -595,34 +630,64 @@ const PositionResultCard: React.FC<{
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-200/60 dark:divide-white/[0.06]">
-                  {displayCandidates.map((c) => (
-                    <tr key={c.candidate_id}>
-                      <td className="py-3 pr-4 font-medium text-zinc-800 dark:text-zinc-200">
-                        {c.full_name}
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
-                        {c.comparative.plurality_votes}
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
-                        {c.comparative.borda_score}
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
-                        {c.comparative.approval_votes}
-                      </td>
-                      <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
-                        {c.comparative.copeland_score}
-                      </td>
-                      <td className="py-3 text-right">
-                        {c.comparative.is_irv_winner ? (
-                          <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
-                            IRV Winner
-                          </span>
-                        ) : (
-                          <span className="text-zinc-400 dark:text-zinc-600">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {displayCandidates.map((c) => {
+                    const irvRank = comparativeRanks.irv.get(c.candidate_id);
+                    return (
+                      <tr key={c.candidate_id}>
+                        <td className="py-3 pr-4 font-medium text-zinc-800 dark:text-zinc-200">
+                          {c.full_name}
+                        </td>
+                        <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
+                          <ComparativeRankCell
+                            rank={comparativeRanks.plurality.get(c.candidate_id)}
+                            value={c.comparative.plurality_votes}
+                            hasBallots={hasBallots}
+                          />
+                        </td>
+                        <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
+                          <ComparativeRankCell
+                            rank={comparativeRanks.borda.get(c.candidate_id)}
+                            value={c.comparative.borda_score}
+                            hasBallots={hasBallots}
+                          />
+                        </td>
+                        <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
+                          <ComparativeRankCell
+                            rank={comparativeRanks.approval.get(c.candidate_id)}
+                            value={c.comparative.approval_votes}
+                            hasBallots={hasBallots}
+                          />
+                        </td>
+                        <td className="py-3 pr-4 text-right font-mono text-xs tabular-nums">
+                          <ComparativeRankCell
+                            rank={comparativeRanks.copeland.get(c.candidate_id)}
+                            value={c.comparative.copeland_score}
+                            hasBallots={hasBallots}
+                          />
+                        </td>
+                        <td className="py-3 text-right">
+                          {c.comparative.is_irv_winner ? (
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                              {hasBallots && irvRank != null && (
+                                <span className="font-mono text-xs font-semibold text-emerald-700 tabular-nums dark:text-emerald-300">
+                                  {formatOrdinal(irvRank)}
+                                </span>
+                              )}
+                              <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                                IRV Winner
+                              </span>
+                            </span>
+                          ) : hasBallots && irvRank != null ? (
+                            <span className="whitespace-nowrap font-mono text-xs font-semibold text-zinc-700 tabular-nums dark:text-zinc-300">
+                              {formatOrdinal(irvRank)}
+                            </span>
+                          ) : (
+                            <span className="text-zinc-400 dark:text-zinc-600">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -728,3 +793,119 @@ const StatTile: React.FC<{ label: string; value: string; sub: string }> = ({
     <p className="mt-1.5 text-[13px] text-zinc-500 dark:text-zinc-400">{sub}</p>
   </div>
 );
+
+function formatOrdinal(rank: number): string {
+  const mod100 = rank % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${rank}th`;
+  switch (rank % 10) {
+    case 1:
+      return `${rank}st`;
+    case 2:
+      return `${rank}nd`;
+    case 3:
+      return `${rank}rd`;
+    default:
+      return `${rank}th`;
+  }
+}
+
+function computeCompetitionRanks(
+  candidates: CandidateResult[],
+  getScore: (candidate: CandidateResult) => number,
+): Map<string, number> {
+  const ranks = new Map<string, number>();
+  for (const c of candidates) {
+    const score = getScore(c);
+    let strictlyHigher = 0;
+    for (const other of candidates) {
+      if (getScore(other) > score + 1e-9) strictlyHigher += 1;
+    }
+    ranks.set(c.candidate_id, 1 + strictlyHigher);
+  }
+  return ranks;
+}
+
+function computeIrvRanks(
+  candidates: CandidateResult[],
+  irvRounds: IrvRound[],
+): Map<string, number> {
+  const ranks = new Map<string, number>();
+  const m = candidates.length;
+  if (m === 0 || irvRounds.length === 0) return ranks;
+
+  const eliminatedOrder: string[] = [];
+  const eliminatedSet = new Set<string>();
+  for (const round of irvRounds) {
+    const elimId = round.eliminated_candidate_id;
+    if (elimId && !eliminatedSet.has(elimId)) {
+      eliminatedSet.add(elimId);
+      eliminatedOrder.push(elimId);
+    }
+  }
+
+  eliminatedOrder.forEach((cid, idx) => {
+    ranks.set(cid, m - idx);
+  });
+
+  const remaining = candidates.filter((c) => !eliminatedSet.has(c.candidate_id));
+  if (remaining.length === 0) return ranks;
+
+  const lastRound = irvRounds[irvRounds.length - 1];
+  const finalVotes = new Map<string, number>();
+  for (const ct of lastRound.counts) {
+    finalVotes.set(ct.candidate_id, ct.votes);
+  }
+
+  const winnerId =
+    lastRound.winner_candidate_id ??
+    remaining.find((c) => c.comparative.is_irv_winner)?.candidate_id ??
+    null;
+
+  if (winnerId && !eliminatedSet.has(winnerId)) {
+    ranks.set(winnerId, 1);
+    const others = remaining.filter((c) => c.candidate_id !== winnerId);
+    for (const c of others) {
+      const votes = finalVotes.get(c.candidate_id) ?? 0;
+      let strictlyHigher = 0;
+      for (const other of others) {
+        if ((finalVotes.get(other.candidate_id) ?? 0) > votes) strictlyHigher += 1;
+      }
+      ranks.set(c.candidate_id, 2 + strictlyHigher);
+    }
+  } else {
+    for (const c of remaining) {
+      const votes = finalVotes.get(c.candidate_id) ?? 0;
+      let strictlyHigher = 0;
+      for (const other of remaining) {
+        if ((finalVotes.get(other.candidate_id) ?? 0) > votes) strictlyHigher += 1;
+      }
+      ranks.set(c.candidate_id, 1 + strictlyHigher);
+    }
+  }
+
+  return ranks;
+}
+
+const ComparativeRankCell: React.FC<{
+  rank: number | undefined;
+  value: number;
+  hasBallots: boolean;
+}> = ({ rank, value, hasBallots }) => {
+  if (!hasBallots || rank == null) {
+    return <>{value}</>;
+  }
+  return (
+    <span className="whitespace-nowrap">
+      <span
+        className={
+          rank === 1
+            ? "font-semibold text-emerald-700 dark:text-emerald-300"
+            : "font-semibold text-zinc-900 dark:text-zinc-100"
+        }
+      >
+        {formatOrdinal(rank)}
+      </span>
+      <span className="ml-1 text-zinc-500 dark:text-zinc-400">({value})</span>
+    </span>
+  );
+};

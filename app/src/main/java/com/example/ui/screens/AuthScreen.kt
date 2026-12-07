@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.mlkit.vision.MlKitAnalyzer
@@ -40,6 +41,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
@@ -63,6 +65,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,6 +103,10 @@ import com.example.ui.util.maskEmailForDisplay
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AuthScreen(
@@ -111,6 +118,10 @@ fun AuthScreen(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val coroutineScope = rememberCoroutineScope()
+    val qrNotFoundMessage = stringResource(R.string.auth_upload_qr_not_found)
+    val qrReadErrorMessage = stringResource(R.string.auth_upload_qr_read_error)
+
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -118,11 +129,72 @@ fun AuthScreen(
         )
     }
     var permissionRequested by remember { mutableStateOf(false) }
+    var isDecodingQrImage by remember { mutableStateOf(false) }
+    var uploadQrError by remember { mutableStateOf<String?>(null) }
+    var pendingUploadedQrKey by remember { mutableStateOf<String?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasCameraPermission = granted
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        uploadQrError = null
+        isDecodingQrImage = true
+        coroutineScope.launch {
+            val inputImageResult = withContext(Dispatchers.IO) {
+                runCatching { InputImage.fromFilePath(context, uri) }
+            }
+            val inputImage = inputImageResult.getOrNull()
+            if (inputImage == null) {
+                isDecodingQrImage = false
+                uploadQrError = qrReadErrorMessage
+                return@launch
+            }
+            val options = BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+                .build()
+            val scanner = BarcodeScanning.getClient(options)
+            scanner.process(inputImage)
+                .addOnSuccessListener { barcodes ->
+                    val rawValue = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
+                    if (!rawValue.isNullOrBlank()) {
+                        uploadQrError = null
+                        pendingUploadedQrKey = rawValue
+                    } else {
+                        uploadQrError = qrNotFoundMessage
+                    }
+                }
+                .addOnFailureListener {
+                    uploadQrError = qrReadErrorMessage
+                }
+                .addOnCompleteListener {
+                    isDecodingQrImage = false
+                    runCatching { scanner.close() }
+                }
+        }
+    }
+
+    val launchUploadQrPicker = {
+        if (!isDecodingQrImage && !state.isAuthenticating && state.isDeviceHoldVerifiedClear) {
+            uploadQrError = null
+            photoPickerLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            )
+        }
+    }
+
+    // Auto-submit decoded uploaded QR once ON_RESUME device-hold verification completes
+    LaunchedEffect(pendingUploadedQrKey, state.isDeviceHoldVerifiedClear, state.isAuthenticating) {
+        val queuedKey = pendingUploadedQrKey
+        if (!queuedKey.isNullOrBlank() && state.isDeviceHoldVerifiedClear && !state.isAuthenticating) {
+            pendingUploadedQrKey = null
+            onSubmitVoterKey(queuedKey, "qr")
+        }
     }
 
     // Re-verify server device hold and camera permission whenever returning to the scanner screen
@@ -243,88 +315,144 @@ fun AuthScreen(
                         } else if (hasCameraPermission) {
                             QrScannerViewport(
                                 isBusy = state.isAuthenticating,
+                                isDecodingQrImage = isDecodingQrImage,
                                 authError = state.authError,
                                 onQrDetected = { qrValue ->
+                                    uploadQrError = null
                                     onSubmitVoterKey(qrValue, "qr")
-                                }
+                                },
+                                onUploadQrClick = launchUploadQrPicker
                             )
                         } else {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(BotoSpacing.Large),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(
-                                    BotoSpacing.Medium,
-                                    Alignment.CenterVertically
-                                )
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = ScannerOverlayInk.copy(alpha = 0.1f),
-                                    border = BorderStroke(
-                                        BotoDimens.BorderThin,
-                                        ScannerOverlayInk.copy(alpha = 0.2f)
-                                    ),
-                                    modifier = Modifier.size(BotoDimens.AvatarBadgeSize)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.CameraAlt,
-                                            contentDescription = null,
-                                            tint = ScannerOverlayInk.copy(alpha = 0.9f),
-                                            modifier = Modifier.size(BotoDimens.IconLarge)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = stringResource(R.string.auth_camera_permission_needed),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = ScannerOverlayInk.copy(alpha = 0.85f),
-                                    textAlign = TextAlign.Center
-                                )
-                                OutlinedButton(
-                                    onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                                    shape = MaterialTheme.shapes.medium,
-                                    border = BorderStroke(
-                                        BotoDimens.BorderThin,
-                                        ScannerOverlayInk.copy(alpha = 0.45f)
-                                    ),
-                                    contentPadding = PaddingValues(
-                                        horizontal = BotoSpacing.Large,
-                                        vertical = BotoDimens.ButtonVerticalPadding
-                                    ),
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                Column(
                                     modifier = Modifier
-                                        .defaultMinSize(minHeight = BotoDimens.ButtonMinHeight)
-                                        .testTag("grant_camera_button")
+                                        .fillMaxWidth()
+                                        .padding(BotoSpacing.Large),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(
+                                        BotoSpacing.Medium,
+                                        Alignment.CenterVertically
+                                    )
                                 ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = ScannerOverlayInk.copy(alpha = 0.1f),
+                                        border = BorderStroke(
+                                            BotoDimens.BorderThin,
+                                            ScannerOverlayInk.copy(alpha = 0.2f)
+                                        ),
+                                        modifier = Modifier.size(BotoDimens.AvatarBadgeSize)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.CameraAlt,
+                                                contentDescription = null,
+                                                tint = ScannerOverlayInk.copy(alpha = 0.9f),
+                                                modifier = Modifier.size(BotoDimens.IconLarge)
+                                            )
+                                        }
+                                    }
                                     Text(
-                                        text = stringResource(R.string.auth_grant_camera),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = ScannerOverlayInk,
+                                        text = stringResource(R.string.auth_camera_permission_needed),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = ScannerOverlayInk.copy(alpha = 0.85f),
                                         textAlign = TextAlign.Center
                                     )
-                                }
-                                if (permissionRequested) {
-                                    TextButton(
-                                        onClick = {
-                                            val intent = Intent(
-                                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                Uri.fromParts("package", context.packageName, null)
-                                            ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-                                            runCatching { context.startActivity(intent) }
-                                        },
+                                    OutlinedButton(
+                                        onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                                        shape = MaterialTheme.shapes.medium,
+                                        border = BorderStroke(
+                                            BotoDimens.BorderThin,
+                                            ScannerOverlayInk.copy(alpha = 0.45f)
+                                        ),
+                                        contentPadding = PaddingValues(
+                                            horizontal = BotoSpacing.Large,
+                                            vertical = BotoDimens.ButtonVerticalPadding
+                                        ),
                                         modifier = Modifier
-                                            .defaultMinSize(minHeight = BotoDimens.TouchTargetMin)
-                                            .testTag("open_camera_settings_button")
+                                            .defaultMinSize(minHeight = BotoDimens.ButtonMinHeight)
+                                            .testTag("grant_camera_button")
                                     ) {
                                         Text(
-                                            text = stringResource(R.string.auth_open_settings),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = ScannerOverlayInk.copy(alpha = 0.85f)
+                                            text = stringResource(R.string.auth_grant_camera),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = ScannerOverlayInk,
+                                            textAlign = TextAlign.Center
                                         )
                                     }
+                                    OutlinedButton(
+                                        onClick = launchUploadQrPicker,
+                                        enabled = !isDecodingQrImage && !state.isAuthenticating,
+                                        shape = MaterialTheme.shapes.medium,
+                                        border = BorderStroke(
+                                            BotoDimens.BorderThin,
+                                            ScannerOverlayInk.copy(alpha = 0.35f)
+                                        ),
+                                        contentPadding = PaddingValues(
+                                            horizontal = BotoSpacing.Large,
+                                            vertical = BotoDimens.ButtonVerticalPadding
+                                        ),
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = BotoDimens.ButtonMinHeight)
+                                            .testTag("fallback_upload_qr_button")
+                                    ) {
+                                        if (isDecodingQrImage) {
+                                            CircularProgressIndicator(
+                                                strokeWidth = 2.dp,
+                                                color = ScannerOverlayInk,
+                                                modifier = Modifier.size(BotoDimens.IconMedium)
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Outlined.AddPhotoAlternate,
+                                                contentDescription = null,
+                                                tint = ScannerOverlayInk,
+                                                modifier = Modifier.size(BotoDimens.IconMedium)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.size(BotoSpacing.Small))
+                                        Text(
+                                            text = if (isDecodingQrImage) {
+                                                stringResource(R.string.auth_decoding_qr_image)
+                                            } else {
+                                                stringResource(R.string.auth_upload_qr_button)
+                                            },
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = ScannerOverlayInk,
+                                            textAlign = TextAlign.Center
+                                        )
+                                    }
+                                    if (permissionRequested) {
+                                        TextButton(
+                                            onClick = {
+                                                val intent = Intent(
+                                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                    Uri.fromParts("package", context.packageName, null)
+                                                ).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+                                                runCatching { context.startActivity(intent) }
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = BotoDimens.TouchTargetMin)
+                                                .testTag("open_camera_settings_button")
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.auth_open_settings),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = ScannerOverlayInk.copy(alpha = 0.85f)
+                                            )
+                                        }
+                                    }
                                 }
+
+                                UploadQrCircleButton(
+                                    isDecoding = isDecodingQrImage,
+                                    enabled = !isDecodingQrImage && !state.isAuthenticating,
+                                    onClick = launchUploadQrPicker,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(10.dp)
+                                )
                             }
                         }
                     }
@@ -362,7 +490,10 @@ fun AuthScreen(
                         ) {
                             OutlinedTextField(
                                 value = state.manualKeyInput,
-                                onValueChange = onManualKeyChanged,
+                                onValueChange = {
+                                    uploadQrError = null
+                                    onManualKeyChanged(it)
+                                },
                                 label = { Text(stringResource(R.string.auth_manual_key_label)) },
                                 placeholder = {
                                     Text(
@@ -397,21 +528,29 @@ fun AuthScreen(
                                     imeAction = ImeAction.Done
                                 ),
                                 keyboardActions = KeyboardActions(
-                                    onDone = { onSubmitVoterKey(state.manualKeyInput, "manual") }
+                                    onDone = {
+                                        uploadQrError = null
+                                        onSubmitVoterKey(state.manualKeyInput, "manual")
+                                    }
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("manual_voter_key_input")
                             )
 
-                            AnimatedVisibility(visible = state.authError != null) {
-                                BotoErrorBanner(message = state.authError.orEmpty())
+                            val displayedAuthError = uploadQrError ?: state.authError
+                            AnimatedVisibility(visible = displayedAuthError != null) {
+                                BotoErrorBanner(message = displayedAuthError.orEmpty())
                             }
 
                             BotoPrimaryButton(
                                 text = stringResource(R.string.auth_verify_button),
-                                onClick = { onSubmitVoterKey(state.manualKeyInput, "manual") },
+                                onClick = {
+                                    uploadQrError = null
+                                    onSubmitVoterKey(state.manualKeyInput, "manual")
+                                },
                                 enabled = !state.isAuthenticating &&
+                                    !isDecodingQrImage &&
                                     state.isDeviceHoldVerifiedClear &&
                                     state.manualKeyInput.isNotBlank(),
                                 isLoading = state.isAuthenticating,
@@ -468,12 +607,14 @@ fun AuthScreen(
 @Composable
 private fun QrScannerViewport(
     isBusy: Boolean,
+    isDecodingQrImage: Boolean,
     authError: String?,
-    onQrDetected: (String) -> Unit
+    onQrDetected: (String) -> Unit,
+    onUploadQrClick: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val currentIsBusy by rememberUpdatedState(isBusy)
+    val currentIsBusy by rememberUpdatedState(isBusy || isDecodingQrImage)
     val currentOnQrDetected by rememberUpdatedState(onQrDetected)
     var lastDetectedCode by remember { mutableStateOf<String?>(null) }
     var torchEnabled by remember { mutableStateOf(false) }
@@ -563,29 +704,40 @@ private fun QrScannerViewport(
             drawLine(reticleColor, Offset(right, bottom - corner), Offset(right, bottom), stroke, StrokeCap.Round)
         }
 
-        // Low-light flashlight toggle
-        Surface(
+        // Top-right scanner utility controls: Upload QR beside Flashlight toggle
+        Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(10.dp),
-            shape = CircleShape,
-            color = ScannerBackdrop.copy(alpha = 0.72f),
-            border = BorderStroke(BotoDimens.BorderThin, ScannerOverlayInk.copy(alpha = 0.22f))
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = { torchEnabled = !torchEnabled },
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("scanner_torch_toggle")
+            UploadQrCircleButton(
+                isDecoding = isDecodingQrImage,
+                enabled = !isBusy && !isDecodingQrImage,
+                onClick = onUploadQrClick
+            )
+
+            Surface(
+                shape = CircleShape,
+                color = ScannerBackdrop.copy(alpha = 0.72f),
+                border = BorderStroke(BotoDimens.BorderThin, ScannerOverlayInk.copy(alpha = 0.22f))
             ) {
-                Icon(
-                    imageVector = if (torchEnabled) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff,
-                    contentDescription = stringResource(
-                        if (torchEnabled) R.string.auth_torch_off_cd else R.string.auth_torch_on_cd
-                    ),
-                    tint = ScannerOverlayInk,
-                    modifier = Modifier.size(BotoDimens.IconMedium)
-                )
+                IconButton(
+                    onClick = { torchEnabled = !torchEnabled },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("scanner_torch_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (torchEnabled) Icons.Outlined.FlashOn else Icons.Outlined.FlashOff,
+                        contentDescription = stringResource(
+                            if (torchEnabled) R.string.auth_torch_off_cd else R.string.auth_torch_on_cd
+                        ),
+                        tint = ScannerOverlayInk,
+                        modifier = Modifier.size(BotoDimens.IconMedium)
+                    )
+                }
             }
         }
 
@@ -598,12 +750,54 @@ private fun QrScannerViewport(
             border = BorderStroke(BotoDimens.BorderThin, ScannerOverlayInk.copy(alpha = 0.16f))
         ) {
             Text(
-                text = if (isBusy) stringResource(R.string.auth_verifying) else stringResource(R.string.auth_scanner_hint),
+                text = when {
+                    isDecodingQrImage -> stringResource(R.string.auth_decoding_qr_image)
+                    isBusy -> stringResource(R.string.auth_verifying)
+                    else -> stringResource(R.string.auth_scanner_hint)
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = ScannerOverlayInk,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun UploadQrCircleButton(
+    isDecoding: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = ScannerBackdrop.copy(alpha = 0.72f),
+        border = BorderStroke(BotoDimens.BorderThin, ScannerOverlayInk.copy(alpha = 0.22f))
+    ) {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("scanner_upload_qr_button")
+        ) {
+            if (isDecoding) {
+                CircularProgressIndicator(
+                    strokeWidth = 2.dp,
+                    color = ScannerOverlayInk,
+                    modifier = Modifier.size(BotoDimens.IconMedium)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.AddPhotoAlternate,
+                    contentDescription = stringResource(R.string.auth_upload_qr_cd),
+                    tint = ScannerOverlayInk,
+                    modifier = Modifier.size(BotoDimens.IconMedium)
+                )
+            }
         }
     }
 }
