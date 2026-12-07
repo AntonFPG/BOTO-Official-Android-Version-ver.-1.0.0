@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Timestamp, doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  ImageDown,
   Lock,
   Clock,
   AlertTriangle,
@@ -25,6 +26,13 @@ import {
   sha256Hex,
   type BatchOp,
 } from "../lib/firebase";
+import {
+  buildQrPassFilename,
+  buildStoredZip,
+  renderQrPassPngBlob,
+  sanitizeFileSlug,
+  triggerBlobDownload,
+} from "../lib/qrExport";
 import { isVoterKeyExpired } from "../lib/resultsComputer";
 import type {
   Election,
@@ -89,6 +97,12 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
   const [statusFilter, setStatusFilter] = useState<FilterStatus>("all");
   const [error, setError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [exportingImages, setExportingImages] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const qrContainerRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [revokeTarget, setRevokeTarget] = useState<VoterKeyRecord | null>(null);
@@ -360,6 +374,69 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
     window.print();
   };
 
+  const downloadSingleQrImage = async (item: IssuedVoterKey) => {
+    const svg = qrContainerRefs.current.get(item.plaintext_key)?.querySelector("svg");
+    if (!svg) {
+      setError("QR code preview is not ready yet. Please try again.");
+      return;
+    }
+    setError(null);
+    setDownloadingKey(item.plaintext_key);
+    try {
+      const pngBlob = await renderQrPassPngBlob(svg, {
+        electionTitle: election.title,
+        item,
+      });
+      triggerBlobDownload(pngBlob, buildQrPassFilename(item));
+      if (issuedBatch.length === 1) {
+        setBatchSaved(true);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not export QR code image.");
+    } finally {
+      setDownloadingKey(null);
+    }
+  };
+
+  const downloadAllQrImages = async () => {
+    if (issuedBatch.length === 0 || exportingImages) return;
+    if (issuedBatch.length === 1) {
+      await downloadSingleQrImage(issuedBatch[0]);
+      return;
+    }
+    setError(null);
+    setExportingImages({ done: 0, total: issuedBatch.length });
+    try {
+      const files: Array<{ name: string; data: Uint8Array }> = [];
+      for (let i = 0; i < issuedBatch.length; i++) {
+        const item = issuedBatch[i];
+        const svg = qrContainerRefs.current.get(item.plaintext_key)?.querySelector("svg");
+        if (!svg) {
+          throw new Error("One or more QR previews could not be rendered.");
+        }
+        const pngBlob = await renderQrPassPngBlob(svg, {
+          electionTitle: election.title,
+          item,
+        });
+        const buffer = await pngBlob.arrayBuffer();
+        files.push({
+          name: buildQrPassFilename(item),
+          data: new Uint8Array(buffer),
+        });
+        setExportingImages({ done: i + 1, total: issuedBatch.length });
+      }
+      const zipBytes = buildStoredZip(files);
+      const zipBlob = new Blob([zipBytes], { type: "application/zip" });
+      const slug = sanitizeFileSlug(election.title, "election");
+      triggerBlobDownload(zipBlob, `boto-qr-passes-${slug}.zip`);
+      setBatchSaved(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not export QR image archive.");
+    } finally {
+      setExportingImages(null);
+    }
+  };
+
   return (
     <div className="space-y-8">
       {isLocked && (
@@ -521,7 +598,7 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
             <div className="no-print mb-5 flex items-center gap-3 rounded-xl bg-amber-500/10 px-4 py-3 text-[13px] text-amber-900 dark:bg-amber-500/12 dark:text-amber-200">
               <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>
-                <strong>Unsaved plaintext batch:</strong> Export CSV or Print this sheet before leaving — plaintext keys are never stored in Firestore.
+                <strong>Unsaved plaintext batch:</strong> Export CSV, download QR images, or print this sheet before leaving — plaintext keys are never stored in Firestore.
               </span>
             </div>
           )}
@@ -534,18 +611,33 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                   Issued {issuedBatch.length} New Voter QR Pass{issuedBatch.length > 1 ? "es" : ""}
                 </h3>
                 <p className="mt-0.5 text-[13px] text-zinc-500 dark:text-zinc-400">
-                  Save CSV or print now — plaintext keys are only held in memory for this session.
+                  Download each QR code as an image, save CSV, or print now — plaintext keys are only held in memory for this session.
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2.5">
               <button
+                type="button"
+                onClick={downloadAllQrImages}
+                disabled={Boolean(exportingImages) || Boolean(downloadingKey)}
+                className="boto-inset inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-200/80 disabled:opacity-50 dark:text-zinc-200 dark:hover:bg-zinc-800"
+              >
+                <ImageDown className="h-4 w-4" />
+                {exportingImages
+                  ? `Exporting ${exportingImages.done}/${exportingImages.total}...`
+                  : issuedBatch.length === 1
+                  ? "Download QR PNG"
+                  : `Download All QR Images (${issuedBatch.length})`}
+              </button>
+              <button
+                type="button"
                 onClick={downloadIssuedCsv}
                 className="boto-inset inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-200/80 dark:text-zinc-200 dark:hover:bg-zinc-800"
               >
                 <Download className="h-4 w-4" /> Export Batch CSV
               </button>
               <button
+                type="button"
                 onClick={handlePrintBatch}
                 className="inline-flex h-10 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white transition hover:bg-emerald-700 dark:bg-emerald-500 dark:text-zinc-950 dark:hover:bg-emerald-400"
               >
@@ -560,7 +652,13 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                 key={item.plaintext_key}
                 className="boto-inset flex items-center gap-4 rounded-2xl p-4 break-inside-avoid print:border print:border-zinc-300 print:bg-white"
               >
-                <div className="shrink-0 rounded-xl bg-white p-2.5 shadow-2xs print:border print:border-zinc-200">
+                <div
+                  ref={(el) => {
+                    if (el) qrContainerRefs.current.set(item.plaintext_key, el);
+                    else qrContainerRefs.current.delete(item.plaintext_key);
+                  }}
+                  className="shrink-0 rounded-xl bg-white p-2.5 shadow-2xs print:border print:border-zinc-200"
+                >
                   <QRCodeSVG value={item.qr_payload} size={88} level="M" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -578,14 +676,25 @@ export const VoterKeysTab: React.FC<VoterKeysTabProps> = ({
                       Valid until {new Date(item.expires_at).toLocaleString()}
                     </p>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => copyText(item.plaintext_key)}
-                    className="no-print mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 transition hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    {copiedKey === item.plaintext_key ? "Copied" : "Copy Key"}
-                  </button>
+                  <div className="no-print mt-2 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => copyText(item.plaintext_key)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 transition hover:text-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      {copiedKey === item.plaintext_key ? "Copied" : "Copy Key"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => downloadSingleQrImage(item)}
+                      disabled={downloadingKey === item.plaintext_key || Boolean(exportingImages)}
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 transition hover:text-emerald-900 disabled:opacity-50 dark:text-emerald-400 dark:hover:text-emerald-300"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      {downloadingKey === item.plaintext_key ? "Saving..." : "Download PNG"}
+                    </button>
+                  </div>
                 </div>
               </div>
             ))}
